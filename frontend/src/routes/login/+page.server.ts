@@ -33,7 +33,8 @@ export const actions: Actions = {
 			const result = await pool.query<LoginRow>(
 				`SELECT id::text, password_hash
 				 FROM users
-				 WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)
+				 WHERE (LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1))
+					AND is_active = TRUE
 				 LIMIT 1`,
 				[identifier]
 			);

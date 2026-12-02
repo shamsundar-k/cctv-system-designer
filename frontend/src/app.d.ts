@@ -3,10 +3,13 @@
 declare global {
 	namespace App {
 		// interface Error {}
+		type UserRole = 'admin' | 'user';
 		interface User {
 			id: string;
 			username: string;
 			email: string | null;
+			role: UserRole;
+			isActive: boolean;
 		}
 		interface Locals {
 			user: User | null;

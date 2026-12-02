@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	type Theme = 'green-light' | 'gold-light';
 	let theme = $state<Theme>('green-light');
@@ -30,8 +33,13 @@
 		<nav class="primary-nav" aria-label="Primary navigation">
 			<a href="#features">Features</a>
 			<a href="#how-it-works">How it works</a>
-			<a href="/login">Log in</a>
-			<a class="nav-cta" href="#register">Register</a>
+			{#if data.user}
+				{#if data.user.role === 'admin'}<a href="/admin">Admin</a>{/if}
+				<a class="nav-cta" href="/dashboard">Dashboard</a>
+			{:else}
+				<a href="/login">Log in</a>
+				<a class="nav-cta" href="/register">Register</a>
+			{/if}
 			<div class="theme-switcher" aria-label="Choose colour theme">
 				<button type="button" class:active={theme === 'green-light'} aria-label="Use forest and orange theme" aria-pressed={theme === 'green-light'} onclick={() => setTheme('green-light')}>
 					<span class="theme-dot forest"></span><span class="theme-dot orange"></span>
@@ -54,8 +62,13 @@
 				<h1 id="hero-title">Better planning.<br />Smarter CCTV design.</h1>
 				<p class="hero-copy">Plan your CCTV system, select equipment, and estimate<br class="desktop-break" /> storage and bandwidth in one place.</p>
 				<div class="hero-actions">
-					<a id="register" class="button button-primary" href="#features">Register <span>→</span></a>
-					<a id="login" class="button button-secondary" href="/login">Log in</a>
+					{#if data.user}
+						<a class="button button-primary" href="/dashboard">Open dashboard <span>→</span></a>
+						{#if data.user.role === 'admin'}<a class="button button-secondary" href="/admin">Admin console</a>{/if}
+					{:else}
+						<a id="register" class="button button-primary" href="/register">Register <span>→</span></a>
+						<a id="login" class="button button-secondary" href="/login">Log in</a>
+					{/if}
 				</div>
 			</div>
 		</section>

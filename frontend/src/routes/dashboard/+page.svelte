@@ -12,6 +12,7 @@
 		<h1>Welcome, {data.user.username}.</h1>
 		<p class="message">Your CCTV Designer workspace will appear here as the next features are built.</p>
 		<div class="actions">
+			{#if data.user.role === 'admin'}<a href="/admin">Admin console</a>{/if}
 			<a href="/">Return home</a>
 			<form method="POST" action="?/logout"><button type="submit">Log out</button></form>
 		</div>
@@ -25,10 +26,9 @@
 	.eyebrow { margin: 0 0 12px; color: var(--color-text-link); font-size: .82rem; font-weight: 800; letter-spacing: .22em; text-transform: uppercase; }
 	h1 { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(2.4rem, 6vw, 4rem); letter-spacing: -.05em; }
 	.message { max-width: 520px; margin: 20px auto 32px; color: var(--color-text-secondary); font-size: 1.08rem; line-height: 1.6; }
-	.actions { display: flex; justify-content: center; gap: 14px; }
+	.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
 	.actions a, button { display: inline-flex; min-width: 135px; height: 48px; align-items: center; justify-content: center; padding: 0 20px; border: 1px solid var(--color-accent); border-radius: 9px; cursor: pointer; font: inherit; font-weight: 700; }
 	.actions a { background: var(--color-accent); color: var(--color-on-accent); }
 	button { background: transparent; color: var(--color-primary); }
 	@media (max-width: 480px) { .actions { flex-direction: column; } form, .actions a, button { width: 100%; } }
 </style>
-
