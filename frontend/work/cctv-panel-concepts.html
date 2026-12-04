@@ -1,0 +1,394 @@
+<div id="cctv-panel-concepts" class="viz-carousel" aria-label="CCTV map workspace concepts">
+  <section data-variant="Floating corners" aria-label="Floating corners"><div data-workspace="corners"></div></section>
+  <section data-variant="Bottom sheet" aria-label="Bottom sheet" hidden><div data-workspace="sheet"></div></section>
+</div>
+
+<template id="cctv-panel-template">
+  <header class="ct-top">
+    <div class="ct-project"><span class="ct-brand"><i data-lucide="video" aria-hidden="true"></i></span><span><small>CCTV Designer</small><strong>Riverside Depot</strong></span></div>
+    <div class="ct-actions" role="group" aria-label="Project actions">
+      <small role="status" data-save-status>Saved</small>
+      <button type="button" data-project="undo" disabled>Undo</button>
+      <button type="button" data-project="redo" disabled>Redo</button>
+      <button type="button" class="ct-primary" data-project="save">Save</button>
+      <button type="button" data-project="exit">Exit</button>
+    </div>
+  </header>
+  <div class="ct-workbench">
+    <aside class="ct-elements" aria-label="Placed elements">
+      <div class="ct-panel-head"><h2>Elements</h2><button type="button" class="ct-icon" data-close="elements" aria-label="Hide Elements">×</button></div>
+      <button type="button" class="ct-primary ct-add" data-add><i data-lucide="plus" aria-hidden="true"></i> Add camera</button>
+      <div class="ct-group"><span>Cameras</span><span data-count>3</span></div>
+      <div class="ct-list" data-list></div>
+      <div class="ct-group"><span>Zones</span><span>1</span></div>
+      <button type="button" class="ct-row" data-select="zone"><i data-lucide="scan" aria-hidden="true"></i><span><strong>Loading yard</strong><small>Zone</small></span></button>
+    </aside>
+
+    <div class="ct-map" aria-label="Illustrative site plan">
+      <svg class="ct-plan" viewBox="0 0 600 500" preserveAspectRatio="none" aria-hidden="true">
+        <path class="ct-water" d="M0 0H126C155 77 51 118 57 192c7 86-27 137-57 147Z"/>
+        <path class="ct-verge" d="M113 0h487v77L472 119 280 90 137 153 78 187c-10-58 73-99 35-187Z M0 424l134-58 139 8 44 126H0Z"/>
+        <path class="ct-road-edge" d="M-25 373 135 291 302 300 460 367 635 341 M154-30 207 133 153 292 187 522 M337 143l-130-10 M459 368l57 155 M455 368l32-207 139-68"/>
+        <path class="ct-road" d="M-25 373 135 291 302 300 460 367 635 341 M154-30 207 133 153 292 187 522 M337 143l-130-10 M459 368l57 155 M455 368l32-207 139-68"/>
+        <path class="ct-road-line" d="M-25 373 135 291 302 300 460 367 635 341 M154-30 207 133 153 292 187 522 M455 368l32-207 139-68"/>
+        <path class="ct-building" d="M245 165h170v78H245z M514 179h69v102h-69z M76 204l48 11-9 39-47-12z M249 400h92v54h-92z M354 414h71v60h-71z M234 38h93v56h-93z M353 44h139v49H353z"/>
+        <path class="ct-roof" d="M258 179h143m-143 15h143m-143 15h143m-143 15h143M528 193v74m14-74v74m14-74v74m14-74v74"/>
+        <path class="ct-zone" data-zone-shape d="M320 258h110l-6 36-42 14-62-24Z"/>
+        <path class="ct-cone" data-cone d="M0 0L-72 -96Q0 -141 72 -96Z"/>
+      </svg>
+      <span class="ct-map-label ct-north" aria-hidden="true">↑ N</span>
+      <span class="ct-map-label ct-warehouse" aria-hidden="true">Warehouse</span>
+      <span class="ct-map-label ct-site" aria-hidden="true">Illustrative site plan</span>
+      <div class="ct-pins" data-pins></div>
+      <div class="ct-placement" data-placement hidden><span>Choose a location on the map</span><button type="button" data-center>Place at center</button><button type="button" data-cancel>Cancel</button></div>
+    </div>
+
+    <aside class="ct-properties" aria-label="Selected element properties">
+      <div class="ct-panel-head"><h2>Properties</h2><button type="button" class="ct-icon" data-close="properties" aria-label="Hide Properties">×</button></div>
+      <div class="ct-selected"><span data-kind-icon aria-hidden="true">◉</span><div><strong data-selected-name></strong><small data-selected-type></small></div></div>
+      <label class="ct-field">Name<input type="text" data-name maxlength="36"></label>
+      <div data-camera-fields>
+        <label class="ct-field"><span>Direction <output data-bearing-label></output></span><input type="range" min="0" max="359" data-bearing></label>
+        <label class="ct-check"><input type="checkbox" data-coverage> Show coverage</label>
+      </div>
+      <div data-zone-fields hidden><label class="ct-check"><input type="checkbox" data-zone-visible> Show on map</label></div>
+    </aside>
+    <div class="ct-panel-controls" role="group" aria-label="Map toolbar">
+      <button type="button" data-panel="elements" aria-pressed="true"><i data-lucide="panel-left" aria-hidden="true"></i> Elements</button>
+      <button type="button" data-panel="properties" aria-pressed="true"><i data-lucide="panel-right" aria-hidden="true"></i> Properties</button>
+    </div>
+    <div class="ct-closed" data-closed hidden><strong>Project closed</strong><button type="button" data-project="reopen">Reopen project</button></div>
+  </div>
+  <dialog class="ct-dialog" aria-label="Exit project">
+    <h2>Exit project?</h2>
+    <p data-exit-warning>Unsaved changes will be discarded.</p>
+    <div class="ct-actions">
+      <button type="button" data-project="stay" autofocus>Keep editing</button>
+      <button type="button" data-project="confirm-exit">Exit project</button>
+    </div>
+  </dialog>
+</template>
+
+<style>
+  #cctv-panel-concepts [data-workspace] { container-type:inline-size; color-scheme:inherit; --ct-bg:light-dark(#fdfdfa,#171f1a); --ct-text:light-dark(#19271f,#e8eee8); --ct-secondary:light-dark(#4e6154,#adbcaf); --ct-line:light-dark(#d7e1d7,#3b4b40); --ct-green:light-dark(#1a3c2c,#b7dec4); --ct-on-green:light-dark(#fff,#152b1c); --ct-active:light-dark(#e4efe6,#2a4232); --ct-map:light-dark(#ecede3,#232d26); --ct-land:light-dark(#d5e1cd,#2e4135); --ct-water:light-dark(#c9dde0,#293f49); --ct-roads:light-dark(#fffdf7,#46524a); --ct-roads-edge:light-dark(#d4d6c9,#535f54); --ct-building:light-dark(#d6d9cd,#3b4a40); --ct-roof:light-dark(#bfc7b9,#58675a); --ct-zone:light-dark(#624d99,#c5b6ff); font: 14px/1.35 Inter,system-ui,sans-serif; color:var(--ct-text); background:var(--ct-bg); border:1px solid var(--ct-line); border-radius:13px; overflow:hidden; }
+  #cctv-panel-concepts [data-workspace] * { box-sizing:border-box; }
+  #cctv-panel-concepts [data-workspace] [hidden] { display:none !important; }
+  #cctv-panel-concepts h2 { margin:0; font-size:15px; font-weight:700; }
+  #cctv-panel-concepts small { display:block; color:var(--ct-secondary); font-size:11px; }
+  #cctv-panel-concepts button { display:inline-flex; justify-content:center; align-items:center; gap:6px; min-height:32px; padding:5px 8px; border:1px solid var(--ct-line); border-radius:7px; background:var(--ct-bg); color:var(--ct-text); font:inherit; cursor:pointer; }
+  #cctv-panel-concepts button:hover, #cctv-panel-concepts button[aria-pressed="true"], #cctv-panel-concepts button[aria-current="true"] { background:var(--ct-active); }
+  #cctv-panel-concepts button:focus-visible, #cctv-panel-concepts input:focus-visible { outline:2px solid var(--ct-green); outline-offset:2px; }
+  #cctv-panel-concepts [data-lucide], #cctv-panel-concepts button svg, #cctv-panel-concepts .ct-brand svg { width:15px; height:15px; flex:none; }
+  #cctv-panel-concepts .ct-top { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:10px 12px; min-height:60px; border-bottom:1px solid var(--ct-line); }
+  #cctv-panel-concepts .ct-project, #cctv-panel-concepts .ct-actions { display:flex; align-items:center; gap:8px; }
+  #cctv-panel-concepts .ct-actions { flex-wrap:wrap; }
+  #cctv-panel-concepts [data-save-status] { margin-inline-end:4px; }
+  #cctv-panel-concepts button:disabled { opacity:.55; cursor:default; }
+  #cctv-panel-concepts .ct-brand { display:grid; place-items:center; width:32px; height:32px; border-radius:8px; color:var(--ct-on-green); background:var(--ct-green); }
+  #cctv-panel-concepts .ct-workbench { position:relative; --ct-toolbar-height:46px; --ct-panel-bottom:calc(var(--ct-toolbar-height) + 8px); }
+  #cctv-panel-concepts .ct-panel-controls { position:absolute; inset:auto 0 0; z-index:3; display:flex; align-items:center; justify-content:space-between; gap:8px; height:var(--ct-toolbar-height); padding:0 12px; border-top:1px solid var(--ct-line); background:var(--ct-bg); }
+  #cctv-panel-concepts .ct-elements, #cctv-panel-concepts .ct-properties { position:absolute; bottom:var(--ct-panel-bottom); width:min(var(--ct-panel-width, 220px),calc(50% - 18px)); max-height:calc(100% - 110px); overflow:auto; overscroll-behavior:contain; padding:12px; border:1px solid var(--ct-line); border-radius:10px; box-shadow:0 4px 16px #0002; color:var(--ct-text); background:var(--ct-bg); z-index:2; }
+  #cctv-panel-concepts .ct-elements { left:12px; }
+  #cctv-panel-concepts .ct-properties { right:12px; }
+  #cctv-panel-concepts .ct-panel-head { display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:12px; }
+  #cctv-panel-concepts button.ct-icon { width:30px; min-height:30px; padding:0; border-color:transparent; color:var(--ct-secondary); font-size:19px; }
+  #cctv-panel-concepts button.ct-primary { color:var(--ct-on-green); background:var(--ct-green); border-color:var(--ct-green); }
+  #cctv-panel-concepts .ct-add { width:100%; }
+  #cctv-panel-concepts .ct-group { display:flex; justify-content:space-between; margin:18px 1px 5px; color:var(--ct-secondary); font-size:12px; font-weight:600; }
+  #cctv-panel-concepts .ct-list { display:grid; gap:3px; }
+  #cctv-panel-concepts button.ct-row { justify-content:flex-start; width:100%; min-height:42px; border-color:transparent; text-align:left; }
+  #cctv-panel-concepts .ct-row strong { display:block; overflow-wrap:anywhere; font-weight:600; }
+  #cctv-panel-concepts .ct-selected { display:flex; align-items:center; gap:9px; padding:10px 0 13px; margin-bottom:14px; border-bottom:1px solid var(--ct-line); overflow-wrap:anywhere; }
+  #cctv-panel-concepts [data-kind-icon] { display:grid; flex:none; place-items:center; width:30px; height:30px; border-radius:8px; background:var(--ct-active); color:var(--ct-green); }
+  #cctv-panel-concepts .ct-field { display:grid; gap:7px; margin-bottom:14px; font-size:12px; font-weight:600; }
+  #cctv-panel-concepts .ct-field > span { display:flex; justify-content:space-between; gap:4px; }
+  #cctv-panel-concepts input { width:100%; margin:0; accent-color:var(--ct-green); }
+  #cctv-panel-concepts input[type="text"] { min-height:34px; padding:6px 8px; border:1px solid var(--ct-line); border-radius:6px; background:var(--ct-bg); color:var(--ct-text); font:inherit; }
+  #cctv-panel-concepts .ct-check { display:flex; align-items:center; gap:7px; font-size:12px; }
+  #cctv-panel-concepts .ct-check input { width:auto; }
+  #cctv-panel-concepts .ct-map { position:relative; height:520px; isolation:isolate; background:var(--ct-map); }
+  #cctv-panel-concepts .ct-map.is-placing { cursor:crosshair; }
+  #cctv-panel-concepts .ct-plan { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  #cctv-panel-concepts .ct-water { fill:var(--ct-water); }
+  #cctv-panel-concepts .ct-verge { fill:var(--ct-land); }
+  #cctv-panel-concepts .ct-road-edge, #cctv-panel-concepts .ct-road, #cctv-panel-concepts .ct-road-line, #cctv-panel-concepts .ct-roof { fill:none; }
+  #cctv-panel-concepts .ct-road-edge { stroke:var(--ct-roads-edge); stroke-width:24; }
+  #cctv-panel-concepts .ct-road { stroke:var(--ct-roads); stroke-width:21; }
+  #cctv-panel-concepts .ct-road-line { stroke:var(--ct-roads-edge); stroke-width:1; stroke-dasharray:5 6; }
+  #cctv-panel-concepts .ct-roof { stroke:var(--ct-roof); }
+  #cctv-panel-concepts .ct-building { fill:var(--ct-building); stroke:var(--ct-roof); }
+  #cctv-panel-concepts .ct-zone { fill:color-mix(in srgb,var(--ct-zone) 16%,transparent); stroke:var(--ct-zone); stroke-dasharray:4 3; }
+  #cctv-panel-concepts .ct-cone { fill:color-mix(in srgb,var(--ct-green) 24%,transparent); stroke:var(--ct-green); stroke-width:1.5; }
+  #cctv-panel-concepts .ct-map-label { position:absolute; pointer-events:none; color:var(--ct-secondary); font-size:11px; }
+  #cctv-panel-concepts .ct-north { right:12px; top:12px; padding:4px 6px; border-radius:5px; background:var(--ct-bg); }
+  #cctv-panel-concepts .ct-warehouse { top:39%; left:55%; transform:translateX(-50%); }
+  #cctv-panel-concepts .ct-site { top:12px; left:12px; padding:4px 6px; border-radius:5px; background:var(--ct-bg); }
+  #cctv-panel-concepts button.ct-pin { position:absolute; z-index:1; width:31px; height:31px; padding:0; border:2px solid var(--ct-bg); border-radius:50%; translate:-50% -50%; background:var(--ct-green); color:var(--ct-on-green); font-weight:700; font-size:11px; box-shadow:0 1px 4px #0004; }
+  #cctv-panel-concepts button.ct-pin[aria-current="true"] { z-index:2; outline:2px solid var(--ct-green); outline-offset:1px; }
+  #cctv-panel-concepts button.ct-pin.ct-zone-pin { background:var(--ct-bg); color:var(--ct-zone); border-color:var(--ct-zone); border-radius:6px; }
+  #cctv-panel-concepts .ct-placement { position:absolute; z-index:3; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:5px 8px; top:46px; left:50%; translate:-50% 0; width:max-content; max-width:calc(100% - 24px); padding:7px; border:1px solid var(--ct-line); border-radius:8px; background:var(--ct-bg); font-size:12px; }
+  #cctv-panel-concepts .ct-closed { position:absolute; inset:0; z-index:5; display:grid; align-content:center; justify-items:center; gap:12px; background:var(--ct-bg); }
+  #cctv-panel-concepts .ct-dialog { box-sizing:border-box; width:min(320px,calc(100% - 32px)); padding:16px; border:1px solid var(--ct-line); border-radius:10px; color:var(--ct-text); background:var(--ct-bg); }
+  #cctv-panel-concepts .ct-dialog::backdrop { background:#0005; }
+  #cctv-panel-concepts .ct-dialog p { margin:8px 0 12px; color:var(--ct-secondary); }
+  #cctv-panel-concepts .ct-dialog .ct-actions { justify-content:flex-end; margin-top:12px; }
+  #cctv-panel-concepts [data-workspace="sheet"] .ct-elements, #cctv-panel-concepts [data-workspace="sheet"] .ct-properties { left:50%; right:auto; translate:-50% 0; width:min(var(--ct-panel-width, 460px),calc(100% - 24px)); }
+  #cctv-panel-concepts [data-workspace="sheet"] .ct-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  @container (min-width:481px) {
+    #cctv-panel-concepts [data-workspace="sheet"] .ct-properties { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px 14px; }
+    #cctv-panel-concepts [data-workspace="sheet"] .ct-properties .ct-panel-head { grid-column:1/-1; margin-bottom:0; }
+    #cctv-panel-concepts [data-workspace="sheet"] .ct-selected { align-self:start; margin:0; padding:0; border:0; }
+  }
+  @container (max-width:480px) {
+    #cctv-panel-concepts .ct-elements, #cctv-panel-concepts .ct-properties { width:calc(100% - 24px); }
+    #cctv-panel-concepts .ct-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  }
+  @media (pointer:coarse) {
+    #cctv-panel-concepts .ct-workbench { --ct-toolbar-height:58px; }
+    #cctv-panel-concepts button, #cctv-panel-concepts button.ct-icon { min-height:44px; }
+    #cctv-panel-concepts button.ct-pin { width:44px; height:44px; }
+    #cctv-panel-concepts input[type="text"] { font-size:16px; }
+  }
+</style>
+
+<script>
+  (() => {
+    const root = document.getElementById('cctv-panel-concepts');
+    const template = document.getElementById('cctv-panel-template');
+    for (const workspace of root.querySelectorAll('[data-workspace]')) {
+      workspace.append(template.content.cloneNode(true));
+      const get = (selector) => workspace.querySelector(selector);
+      const sheet = workspace.dataset.workspace === 'sheet';
+      let elements = [
+        { id: '1', name: 'Main gate', kind: 'Fixed camera', x: 39, y: 61, bearing: 55, visible: true, coverage: true },
+        { id: '2', name: 'Dispatch door', kind: 'Dome camera', x: 63, y: 50, bearing: 180, visible: true, coverage: true },
+        { id: '3', name: 'East perimeter', kind: 'PTZ camera', x: 68, y: 71, bearing: 105, visible: true, coverage: true },
+        { id: 'zone', name: 'Loading yard', kind: 'Zone', x: 63, y: 56, visible: true }
+      ];
+      let selected = elements[0];
+      let placing = false;
+      const panels = { elements: !sheet, properties: true };
+      let lastOpened = 'properties';
+      const map = get('.ct-map');
+      const name = get('[data-name]');
+      const direction = get('[data-bearing]');
+      const cone = get('[data-cone]');
+      const list = get('[data-list]');
+      const pins = get('[data-pins]');
+      const exitDialog = get('.ct-dialog');
+      const closedView = get('[data-closed]');
+      const history = [JSON.stringify(elements)];
+      let historyIndex = 0;
+      let saved = history[0];
+
+      function renderProjectActions() {
+        const status = get('[data-save-status]');
+        const text = JSON.stringify(elements) === saved ? 'Saved' : 'Unsaved changes';
+        if (status.textContent !== text) status.textContent = text;
+        get('[data-project="undo"]').disabled = !closedView.hidden || historyIndex === 0;
+        get('[data-project="redo"]').disabled = !closedView.hidden || historyIndex === history.length - 1;
+        get('[data-project="save"]').disabled = !closedView.hidden;
+        get('[data-project="exit"]').disabled = !closedView.hidden;
+      }
+
+      function rememberEdit() {
+        const snapshot = JSON.stringify(elements);
+        if (snapshot !== history[historyIndex]) {
+          history.splice(historyIndex + 1, history.length, snapshot);
+          historyIndex = history.length - 1;
+        }
+        renderProjectActions();
+      }
+
+      function restore(snapshot) {
+        const selectedId = selected.id;
+        elements = JSON.parse(snapshot);
+        selected = elements.find((item) => item.id === selectedId) ?? elements[0];
+        list.replaceChildren();
+        pins.replaceChildren();
+        elements.forEach(addItemControls);
+        get('[data-count]').textContent = elements.length - 1;
+        renderSelection();
+        renderProjectActions();
+      }
+
+      function runProjectAction(action) {
+        if (action === 'save') {
+          saved = JSON.stringify(elements);
+          renderProjectActions();
+        } else if (action === 'undo' || action === 'redo') {
+          historyIndex += action === 'undo' ? -1 : 1;
+          restore(history[historyIndex]);
+        } else if (action === 'exit') {
+          get('[data-exit-warning]').hidden = JSON.stringify(elements) === saved;
+          exitDialog.showModal();
+        } else if (action === 'stay') {
+          exitDialog.close();
+        } else if (action === 'confirm-exit') {
+          exitDialog.close();
+          if (placing) setPlacement(false);
+          history.splice(0, history.length, saved);
+          historyIndex = 0;
+          closedView.hidden = false;
+          get('.ct-workbench').querySelectorAll('.ct-map, aside, .ct-panel-controls').forEach((element) => { element.inert = true; });
+          restore(saved);
+          get('[data-project="reopen"]').focus();
+        } else if (action === 'reopen') {
+          closedView.hidden = true;
+          get('.ct-workbench').querySelectorAll('.ct-map, aside, .ct-panel-controls').forEach((element) => { element.inert = false; });
+          renderProjectActions();
+          get('[data-project="exit"]').focus();
+        }
+      }
+
+      function renderPanels() {
+        const singlePanel = sheet || workspace.clientWidth <= 480;
+        for (const [key, open] of Object.entries(panels)) {
+          const otherOpen = panels[key === 'elements' ? 'properties' : 'elements'];
+          const visible = open && !placing && (!singlePanel || !otherOpen || lastOpened === key);
+          get('.ct-' + key).hidden = !visible;
+          const toggle = get('[data-panel="' + key + '"]');
+          toggle.setAttribute('aria-pressed', String(visible));
+          toggle.disabled = placing;
+        }
+      }
+
+      function renderSelection() {
+        const camera = selected.id !== 'zone';
+        get('[data-selected-name]').textContent = selected.name;
+        get('[data-selected-type]').textContent = selected.kind;
+        get('[data-kind-icon]').textContent = camera ? '◉' : '◇';
+        if (document.activeElement !== name) name.value = selected.name;
+        direction.value = camera ? selected.bearing : 0;
+        get('[data-bearing-label]').textContent = direction.value + '°';
+        get('[data-coverage]').checked = camera && selected.coverage;
+        get('[data-zone-visible]').checked = elements.find((item) => item.id === 'zone').visible;
+        get('[data-camera-fields]').hidden = !camera;
+        get('[data-zone-fields]').hidden = camera;
+        cone.style.display = camera && selected.coverage ? '' : 'none';
+        cone.setAttribute('transform', `translate(${selected.x * 6} ${selected.y * 5}) rotate(${selected.bearing ?? 0})`);
+        get('[data-zone-shape]').style.display = elements.find((item) => item.id === 'zone').visible ? '' : 'none';
+        for (const control of workspace.querySelectorAll('[data-select]')) {
+          const item = elements.find((entry) => entry.id === control.dataset.select);
+          control.setAttribute('aria-current', String(item === selected));
+          if (control.classList.contains('ct-pin')) {
+            control.hidden = !item.visible;
+            control.setAttribute('aria-label', 'Select ' + item.name);
+          } else {
+            control.querySelector('strong').textContent = item.name;
+          }
+        }
+      }
+
+      function addItemControls(item) {
+        if (item.id !== 'zone') {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'ct-row';
+          row.dataset.select = item.id;
+          const icon = document.createElement('span');
+          icon.setAttribute('aria-hidden', 'true');
+          icon.textContent = item.id.padStart(2, '0');
+          const label = document.createElement('span');
+          const title = document.createElement('strong');
+          const kind = document.createElement('small');
+          kind.textContent = item.kind;
+          label.append(title, kind);
+          row.append(icon, label);
+          list.append(row);
+        }
+        const pin = document.createElement('button');
+        pin.type = 'button';
+        pin.className = item.id === 'zone' ? 'ct-pin ct-zone-pin' : 'ct-pin';
+        pin.dataset.select = item.id;
+        pin.textContent = item.id === 'zone' ? 'Z' : item.id.padStart(2, '0');
+        pin.style.left = item.x + '%';
+        pin.style.top = item.y + '%';
+        pins.append(pin);
+      }
+
+      function setPlacement(active) {
+        placing = active;
+        map.classList.toggle('is-placing', active);
+        get('[data-placement]').hidden = !active;
+        renderPanels();
+        (active ? get('[data-center]') : get('[data-add]')).focus();
+      }
+
+      function placeCamera(x, y) {
+        const id = String(elements.length);
+        selected = { id, name: 'Camera ' + id, kind: 'Fixed camera', x, y, bearing: 0, visible: true, coverage: true };
+        elements.push(selected);
+        addItemControls(selected);
+        get('[data-count]').textContent = elements.length - 1;
+        setPlacement(false);
+        panels.properties = true;
+        lastOpened = 'properties';
+        renderPanels();
+        renderSelection();
+        rememberEdit();
+        name.focus();
+      }
+
+      workspace.addEventListener('click', (event) => {
+        const button = event.target.closest('button');
+        if (button?.dataset.project) {
+          runProjectAction(button.dataset.project);
+        } else if (button?.dataset.panel || button?.dataset.close) {
+          const key = button.dataset.panel || button.dataset.close;
+          const open = get('.ct-' + key).hidden;
+          if (open && (sheet || workspace.clientWidth <= 480)) {
+            panels[key === 'elements' ? 'properties' : 'elements'] = false;
+          }
+          panels[key] = open;
+          if (open) lastOpened = key;
+          renderPanels();
+          if (button.dataset.close) get('[data-panel="' + key + '"]').focus();
+        } else if (button?.hasAttribute('data-add')) {
+          setPlacement(true);
+        } else if (button?.hasAttribute('data-cancel')) {
+          setPlacement(false);
+        } else if (button?.hasAttribute('data-center')) {
+          placeCamera(52, 56);
+        } else if (placing && map.contains(event.target) && !button) {
+          const bounds = map.getBoundingClientRect();
+          const percent = (position, start, size) => Math.max(8, Math.min(92, (position - start) / size * 100));
+          placeCamera(percent(event.clientX, bounds.left, bounds.width), percent(event.clientY, bounds.top, bounds.height));
+        } else if (button?.dataset.select) {
+          selected = elements.find((item) => item.id === button.dataset.select);
+          if (placing) setPlacement(false);
+          panels.properties = true;
+          lastOpened = 'properties';
+          renderPanels();
+          renderSelection();
+        }
+      });
+      workspace.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && placing) setPlacement(false);
+      });
+      name.addEventListener('input', () => {
+        selected.name = name.value.trim() || (selected.id === 'zone' ? 'Unnamed zone' : 'Unnamed camera');
+        renderSelection();
+        renderProjectActions();
+      });
+      name.addEventListener('change', rememberEdit);
+      name.addEventListener('blur', () => { name.value = selected.name; });
+      direction.addEventListener('input', () => { selected.bearing = Number(direction.value); renderSelection(); renderProjectActions(); });
+      direction.addEventListener('change', rememberEdit);
+      get('[data-coverage]').addEventListener('change', (event) => { selected.coverage = event.target.checked; renderSelection(); rememberEdit(); });
+      get('[data-zone-visible]').addEventListener('change', (event) => { selected.visible = event.target.checked; renderSelection(); rememberEdit(); });
+
+      elements.forEach(addItemControls);
+      renderPanels();
+      renderSelection();
+      renderProjectActions();
+      new ResizeObserver(renderPanels).observe(workspace);
+      if (globalThis.Tweak) {
+        const design = { panelWidth: sheet ? 460 : 220 };
+        const tweak = new Tweak({ container: workspace.closest('[data-variant]'), onChange: () => workspace.style.setProperty('--ct-panel-width', design.panelWidth + 'px') });
+        tweak.addSlider(design, 'panelWidth', { label: 'Panel width', min: sheet ? 300 : 170, max: sheet ? 540 : 260, unit: 'px', reference: '--ct-panel-width' });
+      }
+    }
+    globalThis.lucide?.createIcons();
+  })();
+</script>
