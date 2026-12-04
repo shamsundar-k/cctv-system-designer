@@ -2,10 +2,6 @@ import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
 const labs = {
-	maps: {
-		title: 'Maps lab',
-		description: 'A dedicated workspace for map libraries, camera markers and coverage overlays.'
-	},
 	'add-camera': {
 		title: 'Add camera lab',
 		description: 'A dedicated workspace for developing the camera onboarding workflow.'

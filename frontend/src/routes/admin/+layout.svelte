@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+	const isMapsLab = $derived(page.route.id === '/admin/lab/maps');
 </script>
 
-<div class="admin-shell">
+<div class="admin-shell" class:admin-shell--maps={isMapsLab}>
 	<header class="admin-header">
 		<a class="admin-brand" href="/admin"><span class="brand-mark" aria-hidden="true"></span><span>CCTV <strong>Admin</strong></span></a>
 		<nav aria-label="Administration navigation">
@@ -16,7 +18,7 @@
 		</nav>
 		<span class="admin-identity">{data.user.username} · Admin</span>
 	</header>
-	<main class="admin-main">{@render children()}</main>
+	<main class="admin-main" class:admin-main--maps={isMapsLab}>{@render children()}</main>
 </div>
 
 <style>
@@ -32,4 +34,6 @@
 	.admin-identity { color: var(--color-text-secondary); font-size: .86rem; white-space: nowrap; }
 	.admin-main { width: min(1180px, calc(100% - 40px)); margin: 0 auto; padding: 44px 0 70px; }
 	@media (max-width: 760px) { .admin-header { align-items: flex-start; flex-wrap: wrap; gap: 14px; } nav { order: 3; flex-basis: 100%; } .admin-identity { margin-left: auto; } .admin-main { width: min(100% - 28px, 1180px); padding-top: 28px; } }
+	.admin-shell--maps { display: flex; flex-direction: column; }
+	.admin-main--maps { display: flex; flex: 1; flex-direction: column; width: 100%; padding: 8px 12px 12px; }
 </style>
