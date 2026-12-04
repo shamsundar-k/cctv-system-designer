@@ -1,6 +1,11 @@
 import { defineEnvVars } from '@sveltejs/kit/env';
 
 export const variables = defineEnvVars({
+	PUBLIC_MAP_STYLE_URL: {
+		public: true,
+		schema: (value) => value?.trim() || undefined,
+		description: 'Browser-accessible URL of the Maps lab style JSON.'
+	},
 	PGHOST: { schema: (value) => value ?? 'localhost' },
 	PGPORT: { schema: (value) => value ?? '5432' },
 	PGDATABASE: { schema: (value) => value },
