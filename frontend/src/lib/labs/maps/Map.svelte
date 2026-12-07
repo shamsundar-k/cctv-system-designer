@@ -20,7 +20,7 @@
 		pitch?: number;
 		class?: string;
 		mapOptions?: Partial<MapOptions>;
-		onMapReady?: (map: MapLibreMapInstance) => void;
+		onMapReady?: (map: MapLibreMapInstance) => void | (() => void);
 	};
 
 	let {
@@ -49,9 +49,10 @@
 			pitch
 		});
 
-		onMapReady?.(map);
+		const cleanup = onMapReady?.(map);
 
 		return () => {
+			cleanup?.();
 			map.remove();
 		};
 	});
