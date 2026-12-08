@@ -1,11 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { clearSessionCookie, deleteSession, SESSION_COOKIE } from '../../lib/server/auth';
-import { requireUser } from '../../lib/server/authorization';
-import type { Actions, PageServerLoad } from './$types';
-
-export const load: PageServerLoad = ({ locals }) => {
-	return { user: requireUser(locals.user) };
-};
+import type { Actions } from './$types';
 
 export const actions: Actions = {
 	logout: async ({ cookies }) => {

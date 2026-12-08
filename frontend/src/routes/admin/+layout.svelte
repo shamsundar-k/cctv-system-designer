@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import AccountControls from '#lib/auth/AccountControls.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -12,11 +13,12 @@
 		<nav aria-label="Administration navigation">
 			<a href="/admin">Overview</a>
 			<a href="/admin/users">Users</a>
+			<a href="/admin/camera-management" aria-current={page.url.pathname.startsWith("/admin/camera-management") ? "true" : undefined}>Camera management</a>
 			<a href="/admin/audit-log">Audit log</a>
 			<a class="lab-link" href="/admin/lab">Development lab <span>Experimental</span></a>
 			<a href="/dashboard">Workspace</a>
 		</nav>
-		<span class="admin-identity">{data.user.username} · Admin</span>
+		<div class="ml-auto min-w-0"><AccountControls user={data.user} /></div>
 	</header>
 	<main class="admin-main" class:admin-main--maps={isMapsLab}>{@render children()}</main>
 </div>
@@ -31,9 +33,8 @@
 	nav a:hover, nav a:focus-visible { color: var(--color-text-link); }
 	.lab-link { display: inline-flex; align-items: center; gap: 7px; }
 	.lab-link span { padding: 3px 6px; border: 1px solid color-mix(in srgb, var(--color-accent) 32%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--color-accent) 9%, transparent); color: var(--color-text-link); font-size: .6rem; letter-spacing: .06em; text-transform: uppercase; }
-	.admin-identity { color: var(--color-text-secondary); font-size: .86rem; white-space: nowrap; }
 	.admin-main { width: min(1180px, calc(100% - 40px)); margin: 0 auto; padding: 44px 0 70px; }
-	@media (max-width: 760px) { .admin-header { align-items: flex-start; flex-wrap: wrap; gap: 14px; } nav { order: 3; flex-basis: 100%; } .admin-identity { margin-left: auto; } .admin-main { width: min(100% - 28px, 1180px); padding-top: 28px; } }
+	@media (max-width: 760px) { .admin-header { flex-wrap: wrap; gap: 14px; } nav { order: 3; flex-basis: 100%; } .admin-main { width: min(100% - 28px, 1180px); padding-top: 28px; } }
 	.admin-shell--maps { display: flex; flex-direction: column; }
 	.admin-main--maps { display: flex; flex: 1; flex-direction: column; width: 100%; padding: 8px 12px 12px; }
 </style>

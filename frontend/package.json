@@ -30,6 +30,7 @@
 	"dependencies": {
 		"argon2": "^0.45.1",
 		"maplibre-gl": "^6.20.0",
+		"melt": "^0.44.0",
 		"pg": "^8.23.1"
 	},
 	"allowScripts": {

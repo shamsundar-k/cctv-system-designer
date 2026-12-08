@@ -2,10 +2,6 @@ import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
 const labs = {
-	'add-camera': {
-		title: 'Add camera lab',
-		description: 'A dedicated workspace for developing the camera onboarding workflow.'
-	},
 	'new-project': {
 		title: 'New project lab',
 		description: 'A dedicated workspace for developing the project creation flow.'

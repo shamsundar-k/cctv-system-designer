@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import AccountControls from '#lib/auth/AccountControls.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -24,7 +25,7 @@
 </svelte:head>
 
 <div class="site-shell min-h-screen bg-ui-bg-page text-ui-text-primary">
-	<header class="site-header">
+	<header class="site-header" class:signed-in={!!data.user}>
 		<a class="brand" href="#top" aria-label="CCTV Designer home">
 			<span class="brand-mark" aria-hidden="true"></span>
 			<span>CCTV <strong>Designer</strong></span>
@@ -48,6 +49,7 @@
 					<span class="theme-dot charcoal"></span><span class="theme-dot gold"></span>
 				</button>
 			</div>
+			{#if data.user}<AccountControls user={data.user} />{/if}
 		</nav>
 	</header>
 
@@ -99,3 +101,8 @@
 		<section id="how-it-works" class="closing-line" aria-label="Planning process"><span></span><p>From initial idea to a well-planned system.</p><span></span></section>
 	</main>
 </div>
+
+<style>
+	.signed-in { flex-wrap: wrap; gap: 12px; padding-block: 12px; }
+	.signed-in .primary-nav { flex-wrap: wrap; }
+</style>

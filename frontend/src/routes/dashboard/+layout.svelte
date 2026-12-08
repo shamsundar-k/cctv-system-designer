@@ -1,0 +1,14 @@
+<script lang="ts">
+	import AccountControls from '#lib/auth/AccountControls.svelte';
+	import type { LayoutProps } from './$types';
+
+	let { data, children }: LayoutProps = $props();
+</script>
+
+<div class="flex min-h-svh flex-col bg-ui-bg-page text-ui-text-primary">
+	<header class="flex min-h-[76px] flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b border-ui-border-default bg-ui-bg-elevated px-[clamp(14px,4vw,64px)] py-3">
+		<a href="/dashboard" class="font-bold text-ui-text-link hover:underline">Workspace</a>
+		<div class="ml-auto min-w-0"><AccountControls user={data.user} /></div>
+	</header>
+	{@render children()}
+</div>
