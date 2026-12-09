@@ -11,7 +11,7 @@
 	] as const;
 	const installation: { key: keyof FovInputs; label: string; help?: string }[] = [
 		{ key: 'height', label: 'Installation height (m)' },
-		{ key: 'tilt', label: 'Tilt angle (°)', help: '0° is level. Positive angles tilt down.' },
+		{ key: 'targetDistance', label: 'Target distance (m)', help: 'Horizontal distance to the centre of the view on level ground.' },
 		{ key: 'direction', label: 'Bearing (°)', help: 'Clockwise from north (+Y). 90° points east (+X).' }
 	];
 	const cornerLabels: Record<FovCorner, string> = {
@@ -29,7 +29,7 @@
 	const lens = $derived(lensId === sampleLens.id ? sampleLens : lenses.find(({ id }) => id === lensId));
 	const angles = $derived(lens ? anglesAtFocalLength(lens, focalLength) : null);
 	const settings = $derived({ ...inputs, ...angles });
-	const preview = $derived(hasValidInputs(settings) ? projectFov(settings) : null);
+	const preview = $derived((!lens || angles) && hasValidInputs(settings) ? projectFov(settings) : null);
 	const metres = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 	const opticsNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 	const viewButton = 'min-h-9 rounded-md px-3 text-sm font-semibold hover:bg-ui-interactive-hover aria-pressed:bg-ui-selected-bg aria-pressed:text-ui-text-primary';
@@ -73,7 +73,9 @@
 			bind:value={inputs[key]}
 		/>
 		{#if invalid}
-			<p id="fov-{key}-error" class="text-xs text-ui-error">Enter a value from {min} to {max}.</p>
+			<p id="fov-{key}-error" class="text-xs text-ui-error">
+				{max === undefined ? `Enter a distance of ${min} m or more.` : `Enter a value from ${min} to ${max}.`}
+			</p>
 		{:else if help}
 			<p id="fov-{key}-help" class="text-xs text-ui-text-secondary">{help}</p>
 		{/if}
@@ -117,7 +119,7 @@
 						<p class="text-xs text-ui-text-secondary">{catalogUnavailable ? 'Camera catalog is temporarily unavailable.' : 'No active models have usable focal and FOV ranges.'}</p>
 					{/if}
 				</div>
-				{#if lens && angles}
+			{#if lens}
 					<div class="col-span-full grid gap-1.5">
 						<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
 							<label for="focal-length" class="font-semibold">Focal length</label>
@@ -128,18 +130,20 @@
 							aria-describedby="focal-description" aria-valuetext={`${opticsNumber.format(focalLength)} millimetres`}
 							class="min-h-6 w-full cursor-pointer accent-ui-primary disabled:cursor-default" />
 						{#if lens.minFocal === lens.maxFocal}
-							<p id="focal-description" class="text-xs text-ui-text-secondary">Fixed focal length. The preview uses the widest listed angles.</p>
+							<p id="focal-description" class="text-xs text-ui-text-secondary">Fixed focal length. The preview uses the catalog FOV angles.</p>
 						{:else}
 							<div class="flex justify-between gap-2 text-xs text-ui-text-secondary tabular-nums" aria-hidden="true">
 								<span>{opticsNumber.format(lens.minFocal)} mm</span><span>{opticsNumber.format(lens.maxFocal)} mm</span>
 							</div>
-							<p id="focal-description" class="text-xs text-ui-text-secondary">Angles narrow linearly as focal length increases.</p>
+							<p id="focal-description" class="text-xs text-ui-text-secondary">Horizontal and vertical angles are estimated separately from the listed wide and tele values.</p>
 						{/if}
 					</div>
-					<dl class="col-span-full grid grid-cols-2 gap-2 rounded-md bg-ui-bg-subtle px-3 py-2 text-sm tabular-nums">
-						<div><dt class="text-xs text-ui-text-secondary">Horizontal FOV</dt><dd class="font-semibold">{opticsNumber.format(angles.horizontalFov)}°</dd></div>
-						<div><dt class="text-xs text-ui-text-secondary">Vertical FOV</dt><dd class="font-semibold">{opticsNumber.format(angles.verticalFov)}°</dd></div>
-					</dl>
+					{#if angles}
+						<dl class="col-span-full grid grid-cols-2 gap-2 rounded-md bg-ui-bg-subtle px-3 py-2 text-sm tabular-nums">
+							<div><dt class="text-xs text-ui-text-secondary">Horizontal FOV</dt><dd class="font-semibold">{opticsNumber.format(angles.horizontalFov)}°</dd></div>
+							<div><dt class="text-xs text-ui-text-secondary">Vertical FOV</dt><dd class="font-semibold">{opticsNumber.format(angles.verticalFov)}°</dd></div>
+						</dl>
+					{/if}
 				{:else}
 					{#each optics as { key, label } (key)}
 						{@render field(key, label)}
@@ -153,6 +157,11 @@
 						{@render field(key, label, help)}
 					</div>
 				{/each}
+				{#if preview}
+					<p class="col-span-full text-xs text-ui-text-secondary">
+						Calculated tilt <output for="fov-height fov-targetDistance" class="font-semibold tabular-nums">{metres.format(preview.optics.tiltDownDeg)}° down</output>
+					</p>
+				{/if}
 			</fieldset>
 			<div class="border-t border-ui-border-subtle pt-3">
 				{@render field('previewLimit', 'Preview limit (m)', 'Maximum horizontal distance from the camera to any footprint corner.')}
@@ -176,9 +185,9 @@
 			{#if !preview}
 				<p class="mb-3 rounded-md border border-ui-border-default bg-ui-bg-elevated px-4 py-3 text-sm">Enter valid values to display the preview.</p>
 			{:else if preview.footprint.status === 'horizon'}
-				<p class="mb-3 rounded-md bg-ui-warning-bg px-4 py-3 text-sm">The {cornerLabels[preview.footprint.corner].toLowerCase()} ray is near or above the horizon. Tilt the camera farther down to show the footprint.</p>
+				<p class="mb-3 rounded-md bg-ui-warning-bg px-4 py-3 text-sm">The {cornerLabels[preview.footprint.corner].toLowerCase()} ray is near or above the horizon. Reduce the target distance to show the footprint.</p>
 			{:else if preview.footprint.status === 'beyond-preview-limit'}
-				<p class="mb-3 rounded-md bg-ui-warning-bg px-4 py-3 text-sm">The {cornerLabels[preview.footprint.corner].toLowerCase()} corner exceeds the {inputs.previewLimit} m preview limit. Increase the limit or tilt the camera farther down.</p>
+				<p class="mb-3 rounded-md bg-ui-warning-bg px-4 py-3 text-sm">The {cornerLabels[preview.footprint.corner].toLowerCase()} corner exceeds the {inputs.previewLimit} m preview limit. Increase the limit or reduce the target distance.</p>
 			{/if}
 		</div>
 
@@ -189,7 +198,7 @@
 					<dd class="mt-1 font-bold tabular-nums">{formatHit(preview.near)}</dd>
 				</div>
 				<div class="px-4 py-3">
-					<dt class="text-xs font-semibold text-ui-text-secondary">Aim point on ground</dt>
+					<dt class="text-xs font-semibold text-ui-text-secondary">Target distance</dt>
 					<dd class="mt-1 font-bold tabular-nums">{formatHit(preview.aim)}</dd>
 				</div>
 				<div class="px-4 py-3">
@@ -211,7 +220,7 @@
 				<FovPlot
 					plot={preview.profile}
 					view="profile"
-					description={`The vertical field of view of a camera ${inputs.height} metres above the ground and tilted ${inputs.tilt} degrees down from level.`}
+					description={`The vertical field of view of a camera ${inputs.height} metres above the ground, aimed at a ground target ${metres.format(preview.aim)} metres away.`}
 				/>
 			</div>
 		{/if}
@@ -223,7 +232,7 @@
 				<li class="flex items-center gap-2"><span class="h-2.5 w-4 rounded-xs border border-ui-selected-border bg-ui-selected-bg" aria-hidden="true"></span> Field of view</li>
 			</ul>
 			{#if preview.footprint.status === 'ok'}
-				<p class="mt-2 text-xs text-ui-text-secondary">Near, aim, and far distances are measured along the viewing direction. Negative distances are behind the camera.</p>
+				<p class="mt-2 text-xs text-ui-text-secondary">Near, target, and far distances are measured along the viewing direction. Negative distances are behind the camera.</p>
 				<details class="mt-3 rounded-lg border border-ui-border-default bg-ui-bg-elevated">
 					<summary class="cursor-pointer rounded-lg px-4 py-3 text-sm font-semibold">Ground corner coordinates</summary>
 					<table aria-label="Cartesian ground offsets from the camera" class="w-full border-collapse text-sm tabular-nums">

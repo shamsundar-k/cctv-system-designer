@@ -4,7 +4,7 @@ export const limits = {
 	horizontalFov: [0.001, 179.999],
 	verticalFov: [0.001, 179.999],
 	height: [0.1, 100],
-	tilt: [0, 90],
+	targetDistance: [0],
 	direction: [0, 360],
 	previewLimit: [0.1, 250]
 } as const;
@@ -17,14 +17,14 @@ export const sampleSettings: Settings = {
 	horizontalFov: 100,
 	verticalFov: 55,
 	height: 4,
-	tilt: 38,
+	targetDistance: 5,
 	direction: 25,
 	previewLimit: 35
 };
 
 export function isValidInput(field: Field, value: number | undefined): value is number {
 	const [min, max] = limits[field];
-	return value !== undefined && value >= min && value <= max;
+	return value !== undefined && Number.isFinite(value) && value >= min && (max === undefined || value <= max);
 }
 
 export function hasValidInputs(inputs: FovInputs): inputs is Settings {
@@ -79,7 +79,12 @@ function groundHit(height: number, angle: number): number | null {
 	return angle === 90 ? 0 : height / Math.tan(angle * radians);
 }
 
-export function projectFov({ horizontalFov, verticalFov, height, tilt, direction, previewLimit }: Settings) {
+export function projectFov({ horizontalFov, verticalFov, height, targetDistance, direction, previewLimit }: Settings) {
+	if (!isValidInput('targetDistance', targetDistance)) return null;
+
+	// Target distance is the horizontal run from the mount to the optical axis's ground hit.
+	const pitch = Math.atan2(height, targetDistance);
+	const tilt = pitch / radians;
 	const optics = {
 		heightM: height,
 		bearingDeg: direction,
@@ -94,18 +99,16 @@ export function projectFov({ horizontalFov, verticalFov, height, tilt, direction
 	const yaw = (direction % 360) * radians;
 	const sinYaw = Math.sin(yaw);
 	const cosYaw = Math.cos(yaw);
-	const pitch = tilt * radians;
 	const sinPitch = Math.sin(pitch);
-	const cosPitch = tilt === 90 ? 0 : Math.cos(pitch);
+	const cosPitch = targetDistance === 0 ? 0 : Math.cos(pitch);
 	const verticalSlope = Math.tan(verticalFov * radians / 2);
 	const near = groundHit(height, tilt + verticalFov / 2);
 	const far = groundHit(height, tilt - verticalFov / 2);
-	const aim = groundHit(height, tilt);
 
 	// Forward and height are in metres. Positive tilt points toward the ground (Z = 0).
 	const depth = (forward: number, z: number) => forward * cosPitch - (z - height) * sinPitch;
 	const up = (forward: number, z: number) => forward * sinPitch + (z - height) * cosPitch;
-	const planAimDistance = Math.min(aim ?? previewLimit, previewLimit);
+	const plottedTargetDistance = Math.min(targetDistance, previewLimit);
 	// Allow for rays behind the mount at steep tilt without changing the scale as the lens zooms.
 	const behind = Math.min(previewLimit, Math.max(previewLimit / 6, height * Math.tan(pitch)));
 	const profileBounds = {
@@ -118,21 +121,23 @@ export function projectFov({ horizontalFov, verticalFov, height, tilt, direction
 		({ x, y }) => verticalSlope * depth(x, y) + up(x, y),
 		({ x, y }) => verticalSlope * depth(x, y) - up(x, y)
 	);
-	const profileAimLength = Math.min(previewLimit / cosPitch, height / sinPitch);
 	const plan: Plot = {
 		bounds: { left: -previewLimit, right: previewLimit, bottom: -previewLimit, top: previewLimit },
 		region: footprint.status === 'ok' ? footprint.vertices.map(({ eastM, northM }) => ({ x: eastM, y: northM })) : [],
 		camera: { x: 0, y: 0 },
-		aimEnd: { x: planAimDistance * sinYaw, y: planAimDistance * cosYaw }
+		aimEnd: { x: plottedTargetDistance * sinYaw, y: plottedTargetDistance * cosYaw }
 	};
 	const profile: Plot = {
 		bounds: profileBounds,
 		region: profileRegion,
 		camera: { x: 0, y: height },
-		aimEnd: { x: profileAimLength * cosPitch, y: height - profileAimLength * sinPitch }
+		aimEnd: {
+			x: plottedTargetDistance,
+			y: targetDistance <= previewLimit ? 0 : height * (1 - previewLimit / targetDistance)
+		}
 	};
 	if (footprint.status === 'ok' && near !== null && far !== null) {
 		profile.groundSegment = [{ x: near, y: 0 }, { x: far, y: 0 }];
 	}
-	return { plan, profile, optics, footprint, near, aim, far };
+	return { plan, profile, optics, footprint, near, aim: targetDistance, far };
 }

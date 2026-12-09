@@ -71,21 +71,38 @@ test('reports invalid camera settings without vertices', () => {
 	}
 });
 
-test('keeps the side-view distances for a valid footprint', () => {
-	const preview = projectFov({ ...sampleSettings, height: 5, tilt: 45, verticalFov: 30, direction: 0 });
+test('derives the tilt from the ground target and keeps the near and far coverage distances', () => {
+	const preview = projectFov({ ...sampleSettings, height: 5, targetDistance: 5, verticalFov: 30, direction: 0 });
 	assert.ok(preview);
-	const { near, aim, far, profile } = preview;
-	assert.ok(near !== null && aim !== null && far !== null);
+	const { near, aim, far, plan, profile, optics } = preview;
+	assert.ok(near !== null && far !== null);
+	nearEqual(optics.tiltDownDeg, 45);
 	nearEqual(near, 5 / Math.sqrt(3));
-	nearEqual(aim, 5);
+	assert.equal(aim, 5);
 	nearEqual(far, 5 * Math.sqrt(3));
+	assert.deepEqual(plan.aimEnd, { x: 0, y: 5 });
+	assert.deepEqual(profile.aimEnd, { x: 5, y: 0 });
 	assert.ok(profile.groundSegment);
 	nearEqual(profile.groundSegment[0].x, near);
 	nearEqual(profile.groundSegment[1].x, far);
 });
 
+test('updates tilt with height and distance and supports a target directly under the mount', () => {
+	const farther = projectFov({ ...sampleSettings, height: 5, targetDistance: 10, direction: 90 });
+	const taller = projectFov({ ...sampleSettings, height: 10, targetDistance: 10 });
+	const straightDown = projectFov({ ...sampleSettings, targetDistance: 0 });
+	assert.ok(farther && taller && straightDown);
+	nearEqual(farther.optics.tiltDownDeg, 26.565051177, 1e-8);
+	nearEqual(farther.plan.aimEnd.x, 10);
+	nearEqual(farther.plan.aimEnd.y, 0);
+	nearEqual(taller.optics.tiltDownDeg, 45);
+	assert.equal(straightDown.optics.tiltDownDeg, 90);
+	assert.equal(straightDown.footprint.status, 'ok');
+	assert.deepEqual(straightDown.profile.aimEnd, { x: 0, y: 0 });
+});
+
 test('keeps the plot bounds fixed through lens zoom even when rays extend behind the camera', () => {
-	const settings = { ...sampleSettings, tilt: 88, horizontalFov: 32 };
+	const settings = { ...sampleSettings, targetDistance: 0.14, horizontalFov: 32 };
 	const wide = projectFov({ ...settings, verticalFov: 150 });
 	const narrow = projectFov({ ...settings, verticalFov: 18 });
 	assert.equal(wide?.footprint.status, 'ok');
@@ -108,7 +125,7 @@ test('keeps the camera marker and clears the coverage in both views after a fail
 	assert.ok(baseline);
 	assert.equal(baseline.plan.region.length, 4);
 	assert.ok(baseline.profile.groundSegment);
-	for (const override of [{ tilt: 0 }, { previewLimit: 1 }]) {
+	for (const override of [{ targetDistance: 50 }, { previewLimit: 1 }]) {
 		const preview = projectFov({ ...sampleSettings, ...override });
 		assert.ok(preview);
 		assert.deepEqual(preview.plan.region, []);
@@ -118,29 +135,88 @@ test('keeps the camera marker and clears the coverage in both views after a fail
 	}
 });
 
+test('keeps the target distance when the plotted optical axis is clipped by the preview limit', () => {
+	const preview = projectFov({ ...sampleSettings, height: 4, targetDistance: 50, direction: 0 });
+	assert.ok(preview);
+	assert.equal(preview.footprint.status, 'horizon');
+	assert.equal(preview.aim, 50);
+	assert.deepEqual(preview.plan.aimEnd, { x: 0, y: 35 });
+	assert.equal(preview.profile.aimEnd.x, 35);
+	nearEqual(preview.profile.aimEnd.y, 1.2);
+});
+
 test('rejects blank, non-finite and out-of-range inputs', () => {
 	assert.ok(hasValidInputs(sampleSettings));
 	assert.ok(!hasValidInputs({ ...sampleSettings, height: undefined }));
 	assert.ok(!hasValidInputs({ ...sampleSettings, horizontalFov: 180 }));
 	assert.ok(!hasValidInputs({ ...sampleSettings, verticalFov: Infinity }));
-	assert.ok(!hasValidInputs({ ...sampleSettings, tilt: NaN }));
-	assert.ok(!hasValidInputs({ ...sampleSettings, tilt: -1 }));
+	assert.ok(!hasValidInputs({ ...sampleSettings, targetDistance: undefined }));
+	for (const targetDistance of [-1, NaN, Infinity]) {
+		assert.ok(!hasValidInputs({ ...sampleSettings, targetDistance }));
+		assert.equal(projectFov({ ...sampleSettings, targetDistance }), null);
+	}
 });
 
-test('linearly interpolates both FOV angles from wide at minimum focal length to narrow at maximum', () => {
-	const lens = { ...sampleLens, minFocal: 4, maxFocal: 12, maxHorizontal: 100, minHorizontal: 20, maxVertical: 60, minVertical: 12 };
-	assert.deepEqual(anglesAtFocalLength(lens, 4), { horizontalFov: 100, verticalFov: 60 });
-	assert.deepEqual(anglesAtFocalLength(lens, 6), { horizontalFov: 80, verticalFov: 48 });
-	assert.deepEqual(anglesAtFocalLength(lens, 8), { horizontalFov: 60, verticalFov: 36 });
-	assert.deepEqual(anglesAtFocalLength(lens, 12), { horizontalFov: 20, verticalFov: 12 });
-	assert.deepEqual(anglesAtFocalLength(lens, 20), anglesAtFocalLength(lens, 12));
+test('matches the guideline reference values for both FOV axes', () => {
+	const lens = {
+		...sampleLens, maxHorizontal: 95.4, minHorizontal: 28.7, maxVertical: 68.8, minVertical: 21.5
+	};
+	assert.deepEqual(anglesAtFocalLength(lens, 2.8), { horizontalFov: 95.4, verticalFov: 68.8 });
+	assert.deepEqual(anglesAtFocalLength(lens, 12), { horizontalFov: 28.7, verticalFov: 21.5 });
+	for (const [focalMm, horizontalDeg, verticalDeg] of [
+		[4, 75.124440, 52.308915],
+		[5, 63.190144, 43.672804],
+		[6, 54.264840, 37.603823],
+		[8, 42.026882, 29.701635],
+		[10, 34.148587, 24.812405]
+	]) {
+		const angles = anglesAtFocalLength(lens, focalMm);
+		assert.ok(angles);
+		nearEqual(angles.horizontalFov, horizontalDeg, 1e-5);
+		nearEqual(angles.verticalFov, verticalDeg, 1e-5);
+	}
 });
 
-test('keeps the wide angles for a fixed lens and rejects unusable catalog specifications', () => {
-	const fixed = { ...sampleLens, maxFocal: sampleLens.minFocal };
+test('keeps zoom angles within the calibrated endpoints and non-increasing', () => {
+	let previous = anglesAtFocalLength(sampleLens, sampleLens.minFocal);
+	assert.ok(previous);
+	for (let step = 1; step < 100; step++) {
+		const focalMm = sampleLens.minFocal + (sampleLens.maxFocal - sampleLens.minFocal) * step / 100;
+		const angles = anglesAtFocalLength(sampleLens, focalMm);
+		assert.ok(angles);
+		assert.ok(angles.horizontalFov <= previous.horizontalFov && angles.horizontalFov >= sampleLens.minHorizontal);
+		assert.ok(angles.verticalFov <= previous.verticalFov && angles.verticalFov >= sampleLens.minVertical);
+		previous = angles;
+	}
+	assert.deepEqual(anglesAtFocalLength({
+		...sampleLens, minHorizontal: sampleLens.maxHorizontal, minVertical: sampleLens.maxVertical
+	}, 6), { horizontalFov: 100, verticalFov: 55 });
+});
+
+test('uses fixed angles when a lens has one focal length and consistent specifications', () => {
+	const fixed = {
+		...sampleLens, maxFocal: sampleLens.minFocal, minHorizontal: 100 + 1e-9, minVertical: 55
+	};
 	assert.ok(hasUsableLens(fixed));
 	assert.deepEqual(anglesAtFocalLength(fixed, fixed.minFocal), { horizontalFov: 100, verticalFov: 55 });
-	assert.ok(!hasUsableLens({ ...sampleLens, minFocal: 0 }));
-	assert.ok(!hasUsableLens({ ...sampleLens, maxVertical: 180 }));
-	assert.ok(!hasUsableLens({ ...sampleLens, maxHorizontal: 20 }));
+	const singleAnglePerAxis = { ...fixed, minHorizontal: null, maxVertical: null };
+	assert.deepEqual(anglesAtFocalLength(singleAnglePerAxis, fixed.minFocal), { horizontalFov: 100, verticalFov: 55 });
+	assert.equal(anglesAtFocalLength(fixed, 3), null);
+	assert.equal(anglesAtFocalLength({ ...singleAnglePerAxis, minVertical: null }, fixed.minFocal), null);
+	assert.equal(anglesAtFocalLength({ ...fixed, minVertical: 54 }, fixed.minFocal), null);
+});
+
+test('rejects missing or invalid calibration and out-of-range focal lengths', () => {
+	for (const override of [
+		{ minFocal: 0 }, { minFocal: 13 }, { maxFocal: Infinity }, { maxVertical: 180 },
+		{ minHorizontal: 0 }, { maxHorizontal: 20 }, { minVertical: NaN },
+		{ minHorizontal: null }, { maxVertical: null }
+	]) {
+		const lens = { ...sampleLens, ...override };
+		assert.equal(hasUsableLens(lens), false);
+		assert.equal(anglesAtFocalLength(lens, 6), null);
+	}
+	for (const focalMm of [2.799, 12.001, NaN, Infinity]) {
+		assert.equal(anglesAtFocalLength(sampleLens, focalMm), null);
+	}
 });
