@@ -16,7 +16,6 @@
 			<a href="/admin/camera-management" aria-current={page.url.pathname.startsWith("/admin/camera-management") ? "true" : undefined}>Camera management</a>
 			<a href="/admin/audit-log">Audit log</a>
 			<a class="lab-link" href="/admin/lab">Development lab <span>Experimental</span></a>
-			<a href="/dashboard">Workspace</a>
 		</nav>
 		<div class="ml-auto min-w-0"><AccountControls user={data.user} /></div>
 	</header>

@@ -6,7 +6,8 @@
 		{ title: 'Add camera makes', href: '/admin/lab/add-camera-makes' },
 		{ title: 'Camera models', href: '/admin/lab/camera-models' },
 		{ title: 'Camera catalog', href: '/admin/lab/camera-catalog' },
-		{ title: 'New project', href: '/admin/lab/new-project' }
+		{ title: 'New project', href: '/admin/lab/new-project' },
+		{ title: 'Role-based home', href: '/admin/lab/role-based-home' }
 	];
 </script>
 

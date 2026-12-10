@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import AccountControls from '#lib/auth/AccountControls.svelte';
+	import { homeForRole } from '#lib/auth/home.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -35,8 +36,7 @@
 			<a href="#features">Features</a>
 			<a href="#how-it-works">How it works</a>
 			{#if data.user}
-				{#if data.user.role === 'admin'}<a href="/admin">Admin</a>{/if}
-				<a class="nav-cta" href="/dashboard">Dashboard</a>
+				<a class="nav-cta" href={homeForRole(data.user.role)}>{data.user.role === 'admin' ? 'Management portal' : 'Project workspace'}</a>
 			{:else}
 				<a href="/login">Log in</a>
 				<a class="nav-cta" href="/register">Register</a>
@@ -65,8 +65,9 @@
 				<p class="hero-copy">Plan your CCTV system, select equipment, and estimate<br class="desktop-break" /> storage and bandwidth in one place.</p>
 				<div class="hero-actions">
 					{#if data.user}
-						<a class="button button-primary" href="/dashboard">Open dashboard <span>→</span></a>
-						{#if data.user.role === 'admin'}<a class="button button-secondary" href="/admin">Admin console</a>{/if}
+						<a class="button button-primary" href={homeForRole(data.user.role)}>
+							{data.user.role === 'admin' ? 'Open management portal' : 'Open project workspace'} <span>→</span>
+						</a>
 					{:else}
 						<a id="register" class="button button-primary" href="/register">Register <span>→</span></a>
 						<a id="login" class="button button-secondary" href="/login">Log in</a>

@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import argon2 from 'argon2';
+import { homeForRole } from '#lib/auth/home.ts';
 import { pool } from '../../lib/server/db';
 import { createSession, setSessionCookie } from '../../lib/server/auth';
 import type { Actions, PageServerLoad } from './$types';
@@ -7,10 +8,11 @@ import type { Actions, PageServerLoad } from './$types';
 type LoginRow = {
 	id: string;
 	password_hash: string;
+	role: App.UserRole;
 };
 
 export const load: PageServerLoad = ({ locals }) => {
-	if (locals.user) redirect(303, '/dashboard');
+	if (locals.user) redirect(303, homeForRole(locals.user.role));
 };
 
 export const actions: Actions = {
@@ -31,7 +33,7 @@ export const actions: Actions = {
 		let user: LoginRow | undefined;
 		try {
 			const result = await pool.query<LoginRow>(
-				`SELECT id::text, password_hash
+				`SELECT id::text, password_hash, role
 				 FROM users
 				 WHERE (LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1))
 					AND is_active = TRUE
@@ -81,6 +83,6 @@ export const actions: Actions = {
 			});
 		}
 
-		redirect(303, '/dashboard');
+		redirect(303, homeForRole(user.role));
 	}
 };

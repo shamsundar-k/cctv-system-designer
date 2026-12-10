@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import argon2 from 'argon2';
+import { homeForRole } from '#lib/auth/home.ts';
 import { createSession, setSessionCookie } from '../../lib/server/auth';
 import { pool } from '../../lib/server/db';
 import type { Actions, PageServerLoad } from './$types';
@@ -17,7 +18,7 @@ function invalid(values: RegistrationValues, fieldErrors: Record<string, string>
 }
 
 export const load: PageServerLoad = ({ locals }) => {
-	if (locals.user) redirect(303, '/dashboard');
+	if (locals.user) redirect(303, homeForRole(locals.user.role));
 };
 
 export const actions: Actions = {
@@ -105,6 +106,6 @@ export const actions: Actions = {
 			});
 		}
 
-		redirect(303, '/dashboard');
+		redirect(303, homeForRole('user'));
 	}
 };
