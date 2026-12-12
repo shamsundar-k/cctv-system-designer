@@ -12,12 +12,11 @@
 
 <svelte:head><title>{data.edit ? 'Edit camera model' : 'Add camera model'} — CCTV Designer</title></svelte:head>
 
-<div class="max-w-3xl">
-	<a href={back} class="mb-4 inline-block font-bold text-ui-text-link">← Camera models</a>
-	{#key data.edit}
+{#key data.edit}
+	{#key form}
 		<CameraModelForm makes={data.makes} edit={data.edit} currentMakeId={data.selected?.make_id}
-			values={form?.values ?? data.selected ?? undefined} errors={form?.errors}
+			values={form?.values ?? data.selected ?? undefined} errors={form?.errors} estimate={form ? null : data.estimate}
 			makeName={form?.makeName} makeError={form?.makeError} makeMessage={form?.makeMessage}
-			message={form?.message} query={formQuery} {back} />
+			saveError={form?.message} query={formQuery} {back} />
 	{/key}
-</div>
+{/key}

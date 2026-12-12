@@ -1,16 +1,17 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import Map from '#lib/labs/maps/Map.svelte';
-	import ProjectForm from './ProjectForm.svelte';
-	import { PROJECT_MAP_ZOOM, readProjectForm, type ProjectCenter, type ProjectFormErrors } from './project';
+	import Map from '#lib/maps/Map.svelte';
+	import DeleteProjectForm from '#lib/projects/DeleteProjectForm.svelte';
+	import ProjectForm from '#lib/projects/ProjectForm.svelte';
+	import { PROJECT_MAP_ZOOM, projectFormValues, readProjectForm, type Project, type ProjectFormErrors } from '#lib/projects/project.ts';
 
 	let { style }: { style?: string } = $props();
 
-	type Project = { id: number; name: string; description: string; center: ProjectCenter };
-
 	let projects = $state<Project[]>([]);
-	let selected = $state<Project | null>(null);
-	let creating = $state(false);
+	let selectedId = $state<string | null>(null);
+	const selected = $derived(projects.find((project) => project.id === selectedId));
+	let nextId = 1;
+	let mode = $state<'view' | 'create' | 'edit' | 'delete'>('view');
 	let errors = $state<ProjectFormErrors>({});
 	let heading = $state<HTMLHeadingElement>();
 	let status = $state('');
@@ -20,33 +21,52 @@
 		heading?.focus();
 	}
 
-	function startProject() {
-		creating = true;
+	function changeMode(next: typeof mode) {
+		mode = next;
 		errors = {};
 		status = '';
 		void focusHeading();
 	}
 
 	function showProjects() {
-		creating = false;
-		selected = null;
+		mode = 'view';
+		selectedId = null;
 		void focusHeading();
 	}
 
-	function createProject(data: FormData) {
+	function viewProject() {
+		mode = 'view';
+		void focusHeading();
+	}
+
+	function saveProject(data: FormData) {
 		const result = readProjectForm(data);
 		errors = result.errors;
 		if (!result.center || Object.keys(errors).length) return;
 
 		const { name, description } = result.values;
-		projects = [{ id: projects.length + 1, name, description, center: result.center }, ...projects];
-		status = `Created ${name} in this lab.`;
+		const fields = { name, description, ...result.center };
+		if (mode === 'edit' && selectedId) {
+			projects = projects.map((project) => project.id === selectedId ? { id: project.id, ...fields } : project);
+			status = `Updated ${name} in this lab.`;
+			viewProject();
+		} else {
+			projects = [{ id: String(nextId++), ...fields }, ...projects];
+			status = `Created ${name} in this lab.`;
+			showProjects();
+		}
+	}
+
+	function deleteSelected() {
+		if (!selected) return;
+		status = `Deleted ${selected.name} in this lab.`;
+		projects = projects.filter((project) => project.id !== selectedId);
 		showProjects();
 	}
 
 	function openProject(project: Project) {
 		status = '';
-		selected = project;
+		selectedId = project.id;
 		void focusHeading();
 	}
 </script>
@@ -54,15 +74,25 @@
 <header class="mb-6">
 	<a href="/admin/lab" class="text-sm font-semibold text-ui-text-link hover:underline">← Development labs</a>
 	<p class="mt-3 text-sm text-ui-text-secondary">
-		Project creation is simulated. Projects are held in memory and reset when you reload or leave the lab.
+		Project changes are simulated. Projects are held in memory and reset when you reload or leave the lab.
 	</p>
 	<p role="status" class="mt-2 text-sm font-semibold text-ui-success">{status}</p>
 </header>
 
-{#if creating}
+{#if mode === 'create'}
 	<section class="max-w-3xl rounded-xl border border-ui-border-default bg-ui-bg-elevated p-4 sm:p-6">
 		<h1 tabindex="-1" bind:this={heading} class="mb-5 font-serif text-3xl font-bold">New project</h1>
-		<ProjectForm {style} {errors} onCreate={createProject} onCancel={showProjects} />
+		<ProjectForm {style} {errors} onSave={saveProject} onCancel={showProjects} />
+	</section>
+{:else if mode === 'edit' && selected}
+	<section class="max-w-3xl rounded-xl border border-ui-border-default bg-ui-bg-elevated p-4 sm:p-6">
+		<h1 tabindex="-1" bind:this={heading} class="mb-5 font-serif text-3xl font-bold">Edit project</h1>
+		<ProjectForm {style} {errors} values={projectFormValues(selected)} editing onSave={saveProject} onCancel={viewProject} />
+	</section>
+{:else if mode === 'delete' && selected}
+	<section class="max-w-xl rounded-xl border border-ui-border-default bg-ui-bg-elevated p-4 sm:p-6">
+		<h1 tabindex="-1" bind:this={heading} class="mb-5 font-serif text-3xl font-bold">Delete project</h1>
+		<DeleteProjectForm name={selected.name} onConfirm={deleteSelected} onCancel={viewProject} />
 	</section>
 {:else if selected}
 	<section class="max-w-3xl">
@@ -72,11 +102,15 @@
 			<p class="mt-2 whitespace-pre-wrap wrap-anywhere text-ui-text-secondary">{selected.description}</p>
 		{/if}
 		<p class="my-4 text-sm text-ui-text-secondary">
-			Latitude {selected.center.latitude}, longitude {selected.center.longitude}
+			Latitude {selected.latitude}, longitude {selected.longitude}
 		</p>
+		<div class="mb-4 flex flex-wrap gap-4">
+			<button type="button" onclick={() => changeMode('edit')} class="min-h-[44px] font-semibold text-ui-text-link hover:underline">Edit project</button>
+			<button type="button" onclick={() => changeMode('delete')} class="min-h-[44px] font-semibold text-ui-error hover:underline">Delete project</button>
+		</div>
 		{#if style}
 			<div class="overflow-hidden rounded-lg border border-ui-border-default">
-				<Map {style} center={[selected.center.longitude, selected.center.latitude]} zoom={PROJECT_MAP_ZOOM} />
+				<Map {style} center={[selected.longitude, selected.latitude]} zoom={PROJECT_MAP_ZOOM} />
 			</div>
 		{:else}
 			<p class="text-sm text-ui-text-secondary">The configured map style is unavailable.</p>
@@ -86,7 +120,7 @@
 	<section>
 		<div class="mb-5 flex flex-wrap items-center justify-between gap-4">
 			<h1 tabindex="-1" bind:this={heading} class="font-serif text-3xl font-bold">My projects</h1>
-			<button type="button" onclick={startProject}
+			<button type="button" onclick={() => changeMode('create')}
 				class="min-h-[44px] rounded-lg bg-ui-primary px-4 font-semibold text-ui-on-primary hover:bg-ui-primary-hover">
 				New project
 			</button>

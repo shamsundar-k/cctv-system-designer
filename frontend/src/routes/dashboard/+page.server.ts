@@ -1,10 +1,15 @@
 import { redirect } from '@sveltejs/kit';
-import { homeForRole } from '#lib/auth/home.ts';
+import { listProjects, requireProjectUser } from '#lib/server/projects.ts';
 import { clearSessionCookie, deleteSession, SESSION_COOKIE } from '../../lib/server/auth';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => {
-	if (locals.user?.role === 'admin') redirect(303, homeForRole(locals.user.role));
+export const load: PageServerLoad = async ({ locals }) => {
+	const user = requireProjectUser(locals.user);
+	try {
+		return { projects: await listProjects(user.id) };
+	} catch {
+		return { projects: [], projectsUnavailable: true };
+	}
 };
 
 export const actions: Actions = {

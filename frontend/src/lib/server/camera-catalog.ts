@@ -32,8 +32,9 @@ export async function loadMakes(onlyActive = false) {
 
 export async function loadModel(id: string, manage = false) {
 	if (!isCameraModelId(id)) error(404, 'Camera model not found.');
-	const { rows } = await pool.query<CameraModelDetails>(`
+	const { rows } = await pool.query<CameraModelDetails & { estimated_sensor_dimensions_mm?: unknown }>(`
 		SELECT ${modelFields.map((field) => `cm.${field}::text AS ${field}`).join(', ')},
+		       ${manage ? 'cm.estimated_sensor_dimensions_mm,' : ''}
 		       mk.name AS make_name, cm.is_active, mk.is_active AS make_is_active
 		FROM camera_model cm JOIN camera_makes mk ON mk.id = cm.make_id
 		WHERE cm.id = $1 AND ($2::boolean OR (cm.is_active AND mk.is_active))

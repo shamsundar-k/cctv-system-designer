@@ -1,11 +1,14 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import {
 	isCameraModelId,
+	isMeasurementValueValid,
 	measurementFields,
 	measurementLimits,
 	modelFields,
 	type ModelFields
 } from '#lib/cameras/fields.ts';
+import { hasValidSensorDimensions } from '#lib/cameras/optics.ts';
+import { estimateModelSensor } from '#lib/cameras/sensor-estimate.ts';
 import { requireAdmin } from '#lib/server/authorization.ts';
 import { pool } from '#lib/server/db.ts';
 import { catalogHref, catalogQuery } from '#lib/cameras/catalog.ts';
@@ -20,9 +23,11 @@ const ranges = [
 	['fov_vertical_min_deg', 'fov_vertical_max_deg', 'Vertical field of view']
 ] as const;
 
+const savedFields = [...modelFields, 'estimated_sensor_dimensions_mm'];
 const modelParameters = [
 	'$1::bigint', 'UPPER($2::text)', '$3::text',
-	...measurementFields.map(({ kind }, index) => `$${index + 4}::${kind === 'pixels' ? 'integer' : 'numeric'}`)
+	...measurementFields.map(({ kind }, index) => `$${index + 4}::${kind === 'pixels' ? 'integer' : 'numeric'}`),
+	`$${modelFields.length + 1}::float8[]`
 ];
 
 function readFields(form: FormData): ModelFields {
@@ -33,7 +38,7 @@ function validate(values: ModelFields) {
 	const errors: ModelFields = {};
 	if (!isCameraModelId(values.make_id ?? '')) errors.make_id = 'Select a make.';
 	if (!values.model || [...values.model].length > 200) errors.model = 'Enter a model name up to 200 characters.';
-	if (!values.sensor_size) errors.sensor_size = 'Enter the sensor size.';
+	if (!values.sensor_size) errors.sensor_size = 'Enter the sensor optical format.';
 
 	for (const { name, kind } of measurementFields) {
 		const value = values[name] ?? '';
@@ -42,8 +47,7 @@ function validate(values: ModelFields) {
 			if (required) errors[name] = 'Enter a value.';
 			continue;
 		}
-		const pattern = step === 1 ? /^\d+$/ : /^(?:\d+(?:\.\d{0,3})?|\.\d{1,3})$/;
-		if (!pattern.test(value) || Number(value) < min || Number(value) > max) {
+		if (!isMeasurementValueValid(value, kind)) {
 			errors[name] = `Enter ${step === 1 ? 'a whole number' : 'a number with up to 3 decimal places'} from ${min} to ${max}.`;
 		}
 	}
@@ -53,6 +57,19 @@ function validate(values: ModelFields) {
 			errors[max] = `${label} maximum must be at least the minimum.`;
 		}
 	}
+
+	const fixed = Number(values.focal_length_min_mm) === Number(values.focal_length_max_mm);
+	for (const [min, max] of [ranges[2], ranges[3]]) {
+		for (const field of [min, max]) {
+			const angle = Number(values[field]);
+			if (!errors[field] && (angle <= 0 || angle >= 180)) {
+				errors[field] = 'Use an angle above 0° and below 180°.';
+			}
+		}
+		if (fixed && !errors[min] && !errors[max] && Number(values[min]) !== Number(values[max])) {
+			errors[max] = 'Use the same minimum and maximum angle for a fixed lens.';
+		}
+	}
 	return errors;
 }
 
@@ -60,7 +77,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	requireAdmin(locals.user);
 	const edit = url.searchParams.get('edit');
 	const [makes, selected] = await Promise.all([loadMakes(), edit === null ? null : loadModel(edit, true)]);
-	return { makes, edit, selected };
+	const dimensions = selected?.estimated_sensor_dimensions_mm;
+	const fixed = selected?.focal_length_min_mm === selected?.focal_length_max_mm;
+	const estimate = hasValidSensorDimensions(dimensions, fixed ? 2 : 4) ? dimensions : null;
+	return { makes, edit, selected, estimate };
 };
 
 export const actions: Actions = {
@@ -102,17 +122,17 @@ export const actions: Actions = {
 		const errors = validate(values);
 		if (Object.keys(errors).length) return fail(400, { values, errors });
 
-		const parameters = modelFields.map((key) => values[key] || null);
+		const parameters = [...modelFields.map((key) => values[key] || null), estimateModelSensor(values)];
 		try {
 			const result = edit
 				? await pool.query(`
 					UPDATE camera_model cm
-					SET (${modelFields.join(', ')}) = (${modelParameters.join(', ')}), updated_at = NOW()
+					SET (${savedFields.join(', ')}) = (${modelParameters.join(', ')}), updated_at = NOW()
 					FROM camera_makes mk
 					WHERE cm.id = $${parameters.length + 1} AND mk.id = $1
 					  AND (mk.is_active OR cm.make_id = mk.id)`, [...parameters, edit])
 				: await pool.query(`
-					INSERT INTO camera_model (${modelFields.join(', ')})
+					INSERT INTO camera_model (${savedFields.join(', ')})
 					SELECT mk.id, ${modelParameters.slice(1).join(', ')}
 					FROM camera_makes mk WHERE mk.id = $1 AND mk.is_active`, parameters);
 			if (!result.rowCount) {

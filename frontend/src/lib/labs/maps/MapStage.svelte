@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { AttributionControl, NavigationControl, Popup, type GeoJSONSource, type Map as MapLibreMap, type MapMouseEvent } from 'maplibre-gl';
 	import type { Feature, FeatureCollection, Point, Polygon } from 'geojson';
-	import Map from './Map.svelte';
+	import Map from '#lib/maps/Map.svelte';
 	import { mockProject, type Camera, type Coordinates, type MapElement } from './mock-project';
 
 	let { style, elements, selectedId, directionPreview, showCoverage, placing, onSelect, onPlace, children }: {

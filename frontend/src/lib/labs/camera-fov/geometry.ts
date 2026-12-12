@@ -27,8 +27,14 @@ export function isValidInput(field: Field, value: number | undefined): value is 
 	return value !== undefined && Number.isFinite(value) && value >= min && (max === undefined || value <= max);
 }
 
-export function hasValidInputs(inputs: FovInputs): inputs is Settings {
-	return (Object.keys(limits) as Field[]).every((field) => isValidInput(field, inputs[field]));
+export function hasValidInputs(inputs: FovInputs, derivedAngles = false): inputs is Settings {
+	return (Object.keys(limits) as Field[]).every((field) => {
+		const value = inputs[field];
+		if (derivedAngles && (field === 'horizontalFov' || field === 'verticalFov')) {
+			return value !== undefined && value > 0 && value < 180;
+		}
+		return isValidInput(field, value);
+	});
 }
 
 export function groundGridStep(previewLimit: number) {

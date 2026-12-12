@@ -5,6 +5,7 @@
 
 	let { data, children }: LayoutProps = $props();
 	const isMapsLab = $derived(page.route.id === '/admin/lab/maps');
+	const isCameraEditor = $derived(page.route.id === '/admin/camera-management/editor');
 </script>
 
 <div class="admin-shell" class:admin-shell--maps={isMapsLab}>
@@ -19,7 +20,7 @@
 		</nav>
 		<div class="ml-auto min-w-0"><AccountControls user={data.user} /></div>
 	</header>
-	<main class="admin-main" class:admin-main--maps={isMapsLab}>{@render children()}</main>
+	<main class="admin-main" class:admin-main--maps={isMapsLab} class:admin-main--camera-editor={isCameraEditor}>{@render children()}</main>
 </div>
 
 <style>
@@ -36,4 +37,6 @@
 	@media (max-width: 760px) { .admin-header { flex-wrap: wrap; gap: 14px; } nav { order: 3; flex-basis: 100%; } .admin-main { width: min(100% - 28px, 1180px); padding-top: 28px; } }
 	.admin-shell--maps { display: flex; flex-direction: column; }
 	.admin-main--maps { display: flex; flex: 1; flex-direction: column; width: 100%; padding: 8px 12px 12px; }
+	.admin-main--camera-editor { width: calc(100% - 40px); padding-block: 16px; }
+	@media (max-width: 760px) { .admin-main--camera-editor { width: calc(100% - 28px); } }
 </style>

@@ -4,6 +4,8 @@ export const MAX_MAP_LATITUDE = 85.051129;
 export const PROJECT_MAP_ZOOM = 16;
 
 export type ProjectCenter = { longitude: number; latitude: number };
+export type ProjectSummary = { id: string; name: string; description: string };
+export type Project = ProjectSummary & ProjectCenter;
 
 export function parseProjectCenter(longitude: string, latitude: string): ProjectCenter | null {
 	if (!longitude.trim() || !latitude.trim()) return null;
@@ -51,3 +53,9 @@ export function readProjectForm(data: FormData) {
 }
 
 export type ProjectFormErrors = ReturnType<typeof readProjectForm>['errors'];
+export type ProjectFormValues = ReturnType<typeof readProjectForm>['values'];
+
+export function projectFormValues(project: Omit<Project, 'id'>): ProjectFormValues {
+	const { name, description, longitude, latitude } = project;
+	return { name, description, longitude: String(longitude), latitude: String(latitude) };
+}

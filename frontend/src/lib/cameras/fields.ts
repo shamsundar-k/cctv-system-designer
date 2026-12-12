@@ -10,8 +10,8 @@ export const specificationGroups = [
 	{
 		label: 'Focal length',
 		fields: [
-			{ name: 'focal_length_min_mm', label: 'Minimum (mm)', kind: 'distance' },
-			{ name: 'focal_length_max_mm', label: 'Maximum (mm)', kind: 'distance' }
+			{ name: 'focal_length_min_mm', label: 'Minimum (mm)', kind: 'positiveDecimal' },
+			{ name: 'focal_length_max_mm', label: 'Maximum (mm)', kind: 'positiveDecimal' }
 		]
 	},
 	{
@@ -37,10 +37,15 @@ export const measurementFields = specificationGroups.flatMap(({ fields }) => [..
 export const measurementLimits = {
 	positiveDecimal: { min: 0.001, max: 99999.999, step: 0.001, required: true },
 	pixels: { min: 1, max: 2147483647, step: 1, required: true },
-	distance: { min: 0, max: 99999.999, step: 0.001, required: true },
 	optionalDistance: { min: 0, max: 99999.999, step: 0.001, required: false },
 	angle: { min: 0, max: 9999.999, step: 0.001, required: true }
 };
+
+export function isMeasurementValueValid(value: string, kind: keyof typeof measurementLimits) {
+	const { min, max, step } = measurementLimits[kind];
+	const pattern = step === 1 ? /^\d+$/ : /^(?:\d+(?:\.\d{0,3})?|\.\d{1,3})$/;
+	return pattern.test(value) && Number(value) >= min && Number(value) <= max;
+}
 
 export const modelFields = ['make_id', 'model', 'sensor_size', ...measurementFields.map(({ name }) => name)] as const;
 export type ModelFields = Partial<Record<(typeof modelFields)[number], string>>;

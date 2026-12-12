@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Marker, NavigationControl, type Map as MapInstance, type MapMouseEvent } from 'maplibre-gl';
-	import Map from '#lib/labs/maps/Map.svelte';
+	import Map from '#lib/maps/Map.svelte';
 	import { MAX_MAP_LATITUDE, PROJECT_MAP_ZOOM, type ProjectCenter } from './project';
 
 	let { style, center, onSelect }: {

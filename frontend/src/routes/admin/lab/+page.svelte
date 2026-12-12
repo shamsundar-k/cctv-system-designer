@@ -2,11 +2,9 @@
 	const labs = [
 		{ title: 'Maps', href: '/admin/lab/maps' },
 		{ title: 'Camera FOV', href: '/admin/lab/camera-fov' },
-		{ title: 'Add camera', href: '/admin/lab/add-camera' },
 		{ title: 'Add camera makes', href: '/admin/lab/add-camera-makes' },
-		{ title: 'Camera models', href: '/admin/lab/camera-models' },
 		{ title: 'Camera catalog', href: '/admin/lab/camera-catalog' },
-		{ title: 'New project', href: '/admin/lab/new-project' },
+		{ title: 'Project management', href: '/admin/lab/new-project' },
 		{ title: 'Role-based home', href: '/admin/lab/role-based-home' }
 	];
 </script>

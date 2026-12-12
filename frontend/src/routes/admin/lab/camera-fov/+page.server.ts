@@ -1,4 +1,4 @@
-import { hasUsableLens, type Lens } from '#lib/labs/camera-fov/lens.ts';
+import { hasUsableLens, type Lens } from '#lib/cameras/optics.ts';
 import { requireAdmin } from '#lib/server/authorization.ts';
 import { pool } from '#lib/server/db.ts';
 import type { PageServerLoad } from './$types';

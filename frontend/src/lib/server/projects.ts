@@ -1,0 +1,67 @@
+import { redirect } from '@sveltejs/kit';
+import { homeForRole } from '#lib/auth/home.ts';
+import type { Project, ProjectCenter, ProjectSummary } from '#lib/projects/project.ts';
+import { requireUser } from './authorization';
+import { pool } from './db';
+
+function isProjectId(id: string) {
+	return /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
+}
+
+export function requireProjectUser(user: App.User | null) {
+	const currentUser = requireUser(user);
+	if (currentUser.role === 'admin') redirect(303, homeForRole(currentUser.role));
+	return currentUser;
+}
+
+export async function listProjects(ownerId: string) {
+	const { rows } = await pool.query<ProjectSummary>(
+		`SELECT id::text, name, description
+		 FROM projects
+		 WHERE owner_id = $1
+		 ORDER BY created_at DESC, projects.id DESC`,
+		[ownerId]
+	);
+	return rows;
+}
+
+export async function createProject(ownerId: string, name: string, description: string, center: ProjectCenter) {
+	const { rows } = await pool.query<{ id: string }>(
+		`INSERT INTO projects (owner_id, name, description, center_longitude, center_latitude)
+		 VALUES ($1, $2, $3, $4, $5)
+		 RETURNING id::text`,
+		[ownerId, name, description, center.longitude, center.latitude]
+	);
+	return rows[0].id;
+}
+
+export async function findProject(ownerId: string, id: string) {
+	if (!isProjectId(id)) return null;
+
+	const { rows } = await pool.query<Project>(
+		`SELECT id::text, name, description, center_longitude AS longitude, center_latitude AS latitude
+		 FROM projects
+		 WHERE id = $1 AND owner_id = $2`,
+		[id, ownerId]
+	);
+	return rows[0] ?? null;
+}
+
+export async function updateProject(ownerId: string, id: string, project: Omit<Project, 'id'>) {
+	if (!isProjectId(id)) return false;
+
+	const { rowCount } = await pool.query(
+		`UPDATE projects
+		 SET name = $3, description = $4, center_longitude = $5, center_latitude = $6
+		 WHERE id = $1 AND owner_id = $2`,
+		[id, ownerId, project.name, project.description, project.longitude, project.latitude]
+	);
+	return rowCount === 1;
+}
+
+export async function deleteProject(ownerId: string, id: string) {
+	if (!isProjectId(id)) return false;
+
+	const { rowCount } = await pool.query('DELETE FROM projects WHERE id = $1 AND owner_id = $2', [id, ownerId]);
+	return rowCount === 1;
+}

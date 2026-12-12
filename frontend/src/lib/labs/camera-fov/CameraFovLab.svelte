@@ -2,7 +2,8 @@
 	import FovPlot from './FovPlot.svelte';
 	import FovScene from './FovScene.svelte';
 	import type { FovCorner } from './camera-fov';
-	import { anglesAtFocalLength, sampleLens, type Lens } from './lens';
+	import { anglesAtFocalLength, type Lens } from '#lib/cameras/optics.ts';
+	import { sampleLens } from './sample-lens';
 	import { hasValidInputs, isValidInput, limits, projectFov, sampleSettings, type FovInputs } from './geometry';
 
 	const optics = [
@@ -26,10 +27,10 @@
 	let lensId = $state(sampleLens.id);
 	let focalLength = $state(sampleLens.minFocal);
 	let view = $state<'3d' | '2d'>('3d');
-	const lens = $derived(lensId === sampleLens.id ? sampleLens : lenses.find(({ id }) => id === lensId));
+	const lens: Lens | undefined = $derived(lensId === sampleLens.id ? sampleLens : lenses.find(({ id }) => id === lensId));
 	const angles = $derived(lens ? anglesAtFocalLength(lens, focalLength) : null);
 	const settings = $derived({ ...inputs, ...angles });
-	const preview = $derived((!lens || angles) && hasValidInputs(settings) ? projectFov(settings) : null);
+	const preview = $derived((!lens || angles) && hasValidInputs(settings, angles !== null) ? projectFov(settings) : null);
 	const metres = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 	const opticsNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 	const viewButton = 'min-h-9 rounded-md px-3 text-sm font-semibold hover:bg-ui-interactive-hover aria-pressed:bg-ui-selected-bg aria-pressed:text-ui-text-primary';
@@ -116,7 +117,7 @@
 						{/if}
 					</select>
 					{#if catalogUnavailable || !lenses.length}
-						<p class="text-xs text-ui-text-secondary">{catalogUnavailable ? 'Camera catalog is temporarily unavailable.' : 'No active models have usable focal and FOV ranges.'}</p>
+						<p class="text-xs text-ui-text-secondary">{catalogUnavailable ? 'Camera catalog is temporarily unavailable.' : 'No active models have usable lens specifications.'}</p>
 					{/if}
 				</div>
 			{#if lens}
@@ -129,14 +130,18 @@
 							bind:value={focalLength} disabled={lens.minFocal === lens.maxFocal}
 							aria-describedby="focal-description" aria-valuetext={`${opticsNumber.format(focalLength)} millimetres`}
 							class="min-h-6 w-full cursor-pointer accent-ui-primary disabled:cursor-default" />
-						{#if lens.minFocal === lens.maxFocal}
-							<p id="focal-description" class="text-xs text-ui-text-secondary">Fixed focal length. The preview uses the catalog FOV angles.</p>
-						{:else}
+						{#if lens.minFocal !== lens.maxFocal}
 							<div class="flex justify-between gap-2 text-xs text-ui-text-secondary tabular-nums" aria-hidden="true">
 								<span>{opticsNumber.format(lens.minFocal)} mm</span><span>{opticsNumber.format(lens.maxFocal)} mm</span>
 							</div>
-							<p id="focal-description" class="text-xs text-ui-text-secondary">Horizontal and vertical angles are estimated separately from the listed wide and tele values.</p>
 						{/if}
+						<p id="focal-description" class="text-xs text-ui-text-secondary">
+							{#if lens.minFocal === lens.maxFocal}
+								Fixed focal length. The preview uses the catalog FOV angles.
+							{:else}
+								Horizontal and vertical angles are estimated separately from the listed wide and tele values.
+							{/if}
+						</p>
 					</div>
 					{#if angles}
 						<dl class="col-span-full grid grid-cols-2 gap-2 rounded-md bg-ui-bg-subtle px-3 py-2 text-sm tabular-nums">

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { calculateGroundFootprint } from './camera-fov.ts';
 import { groundGridStep, hasValidInputs, projectFov, sampleSettings } from './geometry.ts';
-import { anglesAtFocalLength, hasUsableLens, sampleLens } from './lens.ts';
+import { anglesAtFocalLength, hasUsableLens, type Lens } from '#lib/cameras/optics.ts';
+import { sampleLens } from './sample-lens.ts';
 
 const example = { heightM: 4, bearingDeg: 0, tiltDownDeg: 30, hFovDeg: 60, vFovDeg: 40, previewLimitM: 100 };
 
@@ -219,4 +220,22 @@ test('rejects missing or invalid calibration and out-of-range focal lengths', ()
 	for (const focalMm of [2.799, 12.001, NaN, Infinity]) {
 		assert.equal(anglesAtFocalLength(sampleLens, focalMm), null);
 	}
+});
+
+test('uses the Matrix datasheet angles across the zoom range even with legacy sensor data', () => {
+	const lens = {
+		...sampleLens,
+		minFocal: 2.8, maxFocal: 12,
+		minHorizontal: 32, maxHorizontal: 106,
+		minVertical: 23, maxVertical: 73,
+		sensor: { source: 'entered', dimensions: [5.184, 3.888] }
+	};
+	assert.ok(hasUsableLens(lens));
+	assert.deepEqual(anglesAtFocalLength(lens, 2.8), { horizontalFov: 106, verticalFov: 73 });
+	assert.deepEqual(anglesAtFocalLength(lens, 12), { horizontalFov: 32, verticalFov: 23 });
+
+	const midpoint = anglesAtFocalLength(lens, 7.4);
+	assert.ok(midpoint);
+	nearEqual(midpoint.horizontalFov, 51.612994, 1e-6);
+	nearEqual(midpoint.verticalFov, 33.918585, 1e-6);
 });

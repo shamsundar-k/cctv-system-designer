@@ -21,6 +21,7 @@
 		class?: string;
 		mapOptions?: Partial<MapOptions>;
 		onMapReady?: (map: MapLibreMapInstance) => void | (() => void);
+		onInitializationError?: () => void;
 	};
 
 	let {
@@ -31,7 +32,8 @@
 		pitch = 0,
 		class: className = '',
 		mapOptions = {},
-		onMapReady
+		onMapReady,
+		onInitializationError
 	}: Props = $props();
 
 	let containerElement: HTMLDivElement;
@@ -39,15 +41,22 @@
 	onMount(() => {
 		setWorkerUrl(workerUrl);
 
-		const map = new MapLibreMap({
-			...mapOptions,
-			container: containerElement,
-			style,
-			center,
-			zoom,
-			bearing,
-			pitch
-		});
+		let map: MapLibreMapInstance;
+		try {
+			map = new MapLibreMap({
+				...mapOptions,
+				container: containerElement,
+				style,
+				center,
+				zoom,
+				bearing,
+				pitch
+			});
+		} catch (error) {
+			if (!onInitializationError) throw error;
+			onInitializationError();
+			return;
+		}
 
 		const cleanup = onMapReady?.(map);
 
