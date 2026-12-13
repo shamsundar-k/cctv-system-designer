@@ -51,5 +51,5 @@
 		</a>
 	</section>
 {:else}
-	<ProjectDashboard projects={showSamples ? sampleProjects : []} catalogHref="/admin/lab/camera-catalog" heading="h2" />
+	<ProjectDashboard projects={showSamples ? sampleProjects : []} catalogHref="/dashboard/camera-catalog" heading="h2" />
 {/if}
