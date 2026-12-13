@@ -1,88 +1,108 @@
 import { fail, redirect } from '@sveltejs/kit';
 import argon2 from 'argon2';
 import { homeForRole } from '#lib/auth/home.ts';
-import { pool } from '../../lib/server/db';
-import { createSession, setSessionCookie } from '../../lib/server/auth';
+import { findAccount, lockAccount } from '#lib/server/account-access.ts';
+import { clearSessionCookie, createSession, setSessionCookie } from '#lib/server/auth.ts';
+import { allowAuthAttempt } from '#lib/server/auth-rate-limits.ts';
+import { withTransaction } from '#lib/server/db.ts';
+import { isResetIssued, setRecoveryCookie, startRecovery } from '#lib/server/password-recovery.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-type LoginRow = {
-	id: string;
-	password_hash: string;
-	role: App.UserRole;
-};
+// A dummy verification gives unknown and unavailable accounts the same password work.
+const DUMMY_HASH = '$argon2id$v=19$m=65536,p=4,t=3$sx9OfkbP7UblTeX49Fi4wg$t7973Wnxfp5MTLV0P+u7QmNICPFiiedYg4Gl70ZUJeE';
 
-export const load: PageServerLoad = ({ locals }) => {
+export const load: PageServerLoad = ({ locals, url }) => {
 	if (locals.user) redirect(303, homeForRole(locals.user.role));
+	return { passwordChanged: url.searchParams.get('password') === 'changed' };
 };
 
 export const actions: Actions = {
-	default: async ({ request, cookies, url }) => {
+	default: async ({ request, cookies, url, getClientAddress }) => {
 		const data = await request.formData();
 		const identifier = String(data.get('identifier') ?? '').trim();
 		const password = String(data.get('password') ?? '');
 		const remember = data.get('remember') === 'on';
+		const values = { identifier, remember };
+		const unsuccessful = () => fail(400, {
+			...values,
+			message: 'The username, email, or password is incorrect.'
+		});
+		const tooManyAttempts = () => fail(429, {
+			...values,
+			message: 'Too many sign-in attempts. Try again in a few minutes.'
+		});
 
 		if (!identifier || !password) {
-			return fail(400, {
-				identifier,
-				remember,
-				message: 'Enter your username or email and password.'
-			});
+			return fail(400, { ...values, message: 'Enter your username or email and password.' });
+		}
+		if (identifier.length > 255 || password.length > 1024 || identifier.includes('\0')) {
+			return unsuccessful();
 		}
 
-		let user: LoginRow | undefined;
+		let destination: string;
 		try {
-			const result = await pool.query<LoginRow>(
-				`SELECT id::text, password_hash, role
-				 FROM users
-				 WHERE (LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1))
-					AND is_active = TRUE
-				 LIMIT 1`,
-				[identifier]
-			);
-			user = result.rows[0];
-		} catch (error) {
-			console.error('Login query failed', error);
-			return fail(503, {
-				identifier,
-				remember,
-				message: 'Login is temporarily unavailable. Please try again.'
-			});
-		}
+			const ip = getClientAddress();
+			if (!await allowAuthAttempt('login', `ip:${ip}`, 30)) return tooManyAttempts();
 
-		let passwordMatches = false;
-		if (user) {
-			try {
-				passwordMatches = await argon2.verify(user.password_hash, password);
-			} catch (error) {
-				console.error('Stored password hash could not be verified', error);
+			const account = await findAccount(identifier);
+			const subject = account ? `account:${account.id}` : `identifier:${identifier.toLowerCase()}`;
+			if (!await allowAuthAttempt('login', `ip:${ip}:${subject}`, 10)) return tooManyAttempts();
+
+			const hash = account?.resetIssued ? account.temporaryPasswordHash : account?.passwordHash;
+			const matches = await argon2.verify(hash ?? DUMMY_HASH, password);
+			if (!account || !hash || !matches) return unsuccessful();
+
+			const result = await withTransaction(async (client) => {
+				const current = await lockAccount(client, account.id);
+				if (!current) return null;
+
+				const resetIssued = await isResetIssued(client, current.id);
+				if (resetIssued !== account.resetIssued) return null;
+				if (resetIssued) {
+					if (!current.isActive || current.approvalStatus !== 'approved' || current.role !== 'user') {
+						return null;
+					}
+					const session = await startRecovery(client, current.id, hash);
+					return session ? { kind: 'recovery' as const, session } : null;
+				}
+
+				if (current.passwordHash !== hash) return null;
+				if (current.approvalStatus === 'pending') return { kind: 'pending' as const };
+				if (current.approvalStatus === 'rejected') {
+					return { kind: 'rejected' as const, reason: current.rejectionReason };
+				}
+				if (!current.isActive) return null;
+
+				const session = await createSession(client, current.id, remember);
+				return { kind: 'session' as const, session, role: current.role };
+			});
+
+			if (!result) return unsuccessful();
+			if (result.kind === 'pending') {
+				return fail(403, { ...values, message: 'Your account is awaiting administrator approval.' });
 			}
-		}
+			if (result.kind === 'rejected') {
+				return fail(403, { ...values, message: 'An administrator rejected your registration.', reason: result.reason });
+			}
 
-		if (!user || !passwordMatches) {
-			return fail(400, {
-				identifier,
-				remember,
-				message: 'The username, email, or password is incorrect.'
-			});
-		}
-
-		try {
-			const session = await createSession(user.id, remember);
-			setSessionCookie(cookies, session.token, {
-				remember,
-				maxAgeSeconds: session.maxAgeSeconds,
-				secure: url.protocol === 'https:'
-			});
+			const secure = url.protocol === 'https:';
+			if (result.kind === 'recovery') {
+				clearSessionCookie(cookies);
+				setRecoveryCookie(cookies, result.session, secure);
+				destination = '/change-password';
+			} else {
+				setSessionCookie(cookies, result.session.token, {
+					remember,
+					maxAgeSeconds: result.session.maxAgeSeconds,
+					secure
+				});
+				destination = homeForRole(result.role);
+			}
 		} catch (error) {
-			console.error('Session creation failed', error);
-			return fail(503, {
-				identifier,
-				remember,
-				message: 'Login is temporarily unavailable. Please try again.'
-			});
+			console.error('Unable to sign in', error);
+			return fail(503, { ...values, message: 'Login is temporarily unavailable. Please try again.' });
 		}
 
-		redirect(303, homeForRole(user.role));
+		redirect(303, destination);
 	}
 };

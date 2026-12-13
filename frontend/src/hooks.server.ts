@@ -20,5 +20,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (event.locals.user.role !== 'admin') error(403, 'Administrator access required.');
 	}
 
+	if (event.route.id && ['/login', '/forgot-password', '/change-password', '/admin/users'].includes(event.route.id)) {
+		event.setHeaders({ 'cache-control': 'private, no-store' });
+	}
+
 	return resolve(event);
 };

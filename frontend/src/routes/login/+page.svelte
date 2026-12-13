@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
 
-	let { form }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 	let showPassword = $state(false);
 </script>
 
@@ -37,8 +37,14 @@
 			<p class="login-copy">Continue planning your CCTV system.</p>
 
 			<form method="POST">
+				{#if data.passwordChanged}
+					<p class="login-copy" role="status">Your password was changed. Sign in with your new password.</p>
+				{/if}
 				{#if form?.message}
-					<div class="form-error" role="alert">{form.message}</div>
+					<div class="form-error" role="alert">
+						{form.message}
+						{#if 'reason' in form && typeof form.reason === 'string'}<p>{form.reason}</p>{/if}
+					</div>
 				{/if}
 
 				<label for="identifier">Username or email</label>

@@ -2,11 +2,22 @@
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
 
-	const actionLabels: Record<string, string> = { update_user_access: 'User access updated', bootstrap_admin: 'Administrator bootstrapped' };
+	const actionLabels: Record<string, string> = {
+		update_user_access: 'User access updated',
+		bootstrap_admin: 'Administrator bootstrapped',
+		approve_registration: 'Registration approved',
+		reject_registration: 'Registration rejected',
+		issue_password_reset: 'Password reset issued'
+	};
 	function formatDate(value: string | Date) {
 		return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value));
 	}
-	function describe(details: Record<string, unknown>) {
+	function describe(action: string, details: Record<string, unknown>) {
+		if (action === 'reject_registration' && typeof details.reason === 'string') return details.reason;
+		if (action === 'issue_password_reset') {
+			return details.reissued ? 'Temporary password replaced' : 'Temporary password issued';
+		}
+		if (action !== 'update_user_access') return null;
 		const role = details.previousRole !== details.newRole ? `${details.previousRole} → ${details.newRole}` : null;
 		const status = details.previousStatus !== details.newStatus ? `${details.previousStatus} → ${details.newStatus}` : null;
 		return [role, status].filter(Boolean).join(' · ') || 'No access values changed';
@@ -23,7 +34,11 @@
 			{#each data.entries as entry}
 				<li>
 					<span class="timeline-dot" aria-hidden="true"></span>
-					<div class="entry-main"><strong>{actionLabels[entry.action] ?? entry.action}</strong><p><b>{entry.actorUsername ?? 'System'}</b> changed <b>{entry.targetUsername ?? 'a deleted account'}</b></p><small>{describe(entry.details)}</small></div>
+				<div class="entry-main">
+					<strong>{actionLabels[entry.action] ?? entry.action}</strong>
+					<p><b>{entry.actorUsername ?? 'System'}</b> → <b>{entry.targetUsername ?? 'a deleted account'}</b></p>
+					{#if describe(entry.action, entry.details)}<small>{describe(entry.action, entry.details)}</small>{/if}
+				</div>
 					<time>{formatDate(entry.createdAt)}</time>
 				</li>
 			{/each}

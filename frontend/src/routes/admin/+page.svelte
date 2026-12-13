@@ -4,7 +4,10 @@
 
 	const actionLabels: Record<string, string> = {
 		bootstrap_admin: 'Bootstrapped administrator',
-		update_user_access: 'Updated user access'
+		update_user_access: 'Updated user access',
+		approve_registration: 'Approved registration',
+		reject_registration: 'Rejected registration',
+		issue_password_reset: 'Issued password reset'
 	};
 
 	function formatDate(value: string | Date) {

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Cookies } from '@sveltejs/kit';
+import type { PoolClient } from 'pg';
 import { pool } from './db';
 
 export const SESSION_COOKIE = 'cctv_session';
@@ -7,15 +8,15 @@ export const SESSION_COOKIE = 'cctv_session';
 const SESSION_HOURS = 12;
 const REMEMBER_DAYS = 30;
 
-function hashToken(token: string) {
+export function hashToken(token: string) {
 	return createHash('sha256').update(token).digest('hex');
 }
 
-export async function createSession(userId: string, remember: boolean) {
+export async function createSession(client: PoolClient, userId: string, remember: boolean) {
 	const token = randomBytes(32).toString('base64url');
 	const maxAgeSeconds = remember ? REMEMBER_DAYS * 24 * 60 * 60 : SESSION_HOURS * 60 * 60;
 
-	await pool.query(
+	await client.query(
 		`INSERT INTO user_sessions (user_id, token_hash, expires_at)
 		 VALUES ($1, $2, NOW() + ($3 * INTERVAL '1 second'))`,
 		[userId, hashToken(token), maxAgeSeconds]
@@ -33,6 +34,11 @@ export async function getUserForSession(token: string): Promise<App.User | null>
 		 WHERE s.token_hash = $1
 			AND s.expires_at > NOW()
 			AND u.is_active = TRUE
+			AND u.approval_status = 'approved'
+			AND NOT EXISTS (
+				SELECT 1 FROM password_reset_requests r
+				WHERE r.user_id = u.id AND r.temporary_password_hash IS NOT NULL
+			)
 		 LIMIT 1`,
 		[hashToken(token)]
 	);
