@@ -1,17 +1,19 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { untrack } from 'svelte';
+	import ToastNotice from '#lib/feedback/ToastNotice.svelte';
 	import ProjectCenterPicker from './ProjectCenterPicker.svelte';
+	import ProjectMapStyleField from './ProjectMapStyleField.svelte';
+	import { DEFAULT_PROJECT_MAP_STYLE, isProjectMapStyle, projectMapStyleUrl } from './project-map-style';
 	import {
 		MAX_MAP_LATITUDE, MAX_PROJECT_DESCRIPTION, MAX_PROJECT_NAME, parseProjectCenter,
 		type ProjectCenter, type ProjectFormErrors, type ProjectFormValues
 	} from './project';
 
-	let { style, values, errors, message, editing = false, onSave, onCancel, cancelHref }: {
+	let { style, values, feedback, editing = false, onSave, onCancel, cancelHref }: {
 		style?: string;
 		values?: ProjectFormValues;
-		errors?: ProjectFormErrors;
-		message?: string;
+		feedback?: { errors?: ProjectFormErrors; message?: string } | null;
 		editing?: boolean;
 		onSave?: (data: FormData) => void;
 		onCancel?: () => void;
@@ -20,8 +22,20 @@
 
 	let longitude = $state(untrack(() => values?.longitude ?? ''));
 	let latitude = $state(untrack(() => values?.latitude ?? ''));
+	let mapStyle = $state(untrack(() =>
+		isProjectMapStyle(values?.mapStyle) ? values.mapStyle : DEFAULT_PROJECT_MAP_STYLE
+	));
 	let saving = $state(false);
 	const center = $derived(parseProjectCenter(longitude, latitude));
+	const previewStyle = $derived(projectMapStyleUrl(style, mapStyle));
+	const errors = $derived(feedback?.errors);
+	const notice = $derived.by(() => {
+		const validationErrors = feedback?.errors;
+		const title = feedback?.message ?? (validationErrors && Object.keys(validationErrors).length
+			? 'Check the highlighted fields and try again.'
+			: undefined);
+		return title ? { title, tone: 'error' as const } : undefined;
+	});
 	const inputClass = 'w-full rounded-lg border border-ui-border-default bg-ui-bg-surface px-3 py-2 text-ui-text-primary';
 
 	function select(point: ProjectCenter) {
@@ -50,11 +64,10 @@
 	};
 </script>
 
+<ToastNotice {notice} />
 <form method="POST" use:enhance={submit} class="grid gap-5">
-	{#if message}
-		<p role="alert" class="text-sm text-ui-error">{message}</p>
-	{:else if errors && Object.keys(errors).length}
-		<p role="alert" class="text-sm text-ui-error">Check the highlighted fields and try again.</p>
+	{#if notice}
+		<noscript><p role="alert" class="text-sm text-ui-error">{notice.title}</p></noscript>
 	{/if}
 	<label class="grid gap-2 text-sm font-semibold">
 		Project name
@@ -69,11 +82,13 @@
 		{#if errors?.description}<span id="project-description-error" class="text-ui-error">{errors.description}</span>{/if}
 	</label>
 
+	<ProjectMapStyleField bind:value={mapStyle} error={errors?.mapStyle} />
+
 	<fieldset class="grid min-w-0 gap-3">
 		<legend class="mb-2 text-sm font-semibold">Project center</legend>
-		{#if style}
+		{#if previewStyle}
 			<p class="text-sm text-ui-text-secondary">Select a point on the map, use the map center, or enter coordinates.</p>
-			<ProjectCenterPicker {style} {center} onSelect={select} />
+			<ProjectCenterPicker style={previewStyle} {center} onSelect={select} />
 		{:else}
 			<p class="text-sm text-ui-text-secondary">The map is unavailable. Enter the coordinates below.</p>
 		{/if}

@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { homeForRole } from '#lib/auth/home.ts';
+import type { ProjectMapStyle } from '#lib/projects/project-map-style.ts';
 import type { Project, ProjectCenter, ProjectSummary } from '#lib/projects/project.ts';
 import { requireUser } from './authorization';
 import { pool } from './db';
@@ -25,12 +26,12 @@ export async function listProjects(ownerId: string) {
 	return rows;
 }
 
-export async function createProject(ownerId: string, name: string, description: string, center: ProjectCenter) {
+export async function createProject(ownerId: string, name: string, description: string, center: ProjectCenter, mapStyle: ProjectMapStyle) {
 	const { rows } = await pool.query<{ id: string }>(
-		`INSERT INTO projects (owner_id, name, description, center_longitude, center_latitude)
-		 VALUES ($1, $2, $3, $4, $5)
+		`INSERT INTO projects (owner_id, name, description, center_longitude, center_latitude, map_style)
+		 VALUES ($1, $2, $3, $4, $5, $6)
 		 RETURNING id::text`,
-		[ownerId, name, description, center.longitude, center.latitude]
+		[ownerId, name, description, center.longitude, center.latitude, mapStyle]
 	);
 	return rows[0].id;
 }
@@ -39,7 +40,8 @@ export async function findProject(ownerId: string, id: string) {
 	if (!isProjectId(id)) return null;
 
 	const { rows } = await pool.query<Project>(
-		`SELECT id::text, name, description, center_longitude AS longitude, center_latitude AS latitude
+		`SELECT id::text, name, description, center_longitude AS longitude, center_latitude AS latitude,
+		        CASE WHEN map_style = 'default' THEN 'basic' ELSE map_style END AS "mapStyle"
 		 FROM projects
 		 WHERE id = $1 AND owner_id = $2`,
 		[id, ownerId]
@@ -52,9 +54,9 @@ export async function updateProject(ownerId: string, id: string, project: Omit<P
 
 	const { rowCount } = await pool.query(
 		`UPDATE projects
-		 SET name = $3, description = $4, center_longitude = $5, center_latitude = $6
+		 SET name = $3, description = $4, center_longitude = $5, center_latitude = $6, map_style = $7
 		 WHERE id = $1 AND owner_id = $2`,
-		[id, ownerId, project.name, project.description, project.longitude, project.latitude]
+		[id, ownerId, project.name, project.description, project.longitude, project.latitude, project.mapStyle]
 	);
 	return rowCount === 1;
 }

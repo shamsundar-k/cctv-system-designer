@@ -6,18 +6,19 @@ import type { Actions } from './$types';
 export const actions: Actions = {
 	default: async ({ locals, params, request }) => {
 		const user = requireProjectUser(locals.user);
-		const { values, errors, center } = readProjectForm(await request.formData());
+		const { values, errors, center, mapStyle } = readProjectForm(await request.formData());
 		if (!center || Object.keys(errors).length) return fail(400, { values, errors });
 
 		let updated: boolean;
 		try {
 			updated = await updateProject(user.id, params.id, {
-				name: values.name, description: values.description, ...center
+				name: values.name, description: values.description, ...center, mapStyle
 			});
-		} catch {
+		} catch (cause) {
+			console.error('Unable to update project', cause);
 			return fail(503, { values, message: 'The project could not be saved. Please try again.' });
 		}
 		if (!updated) error(404, 'Project not found.');
-		redirect(303, `/dashboard/projects/${params.id}`);
+		redirect(303, `/dashboard/projects/${params.id}?saved=updated`);
 	}
 };

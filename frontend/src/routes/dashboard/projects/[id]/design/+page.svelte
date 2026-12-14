@@ -2,22 +2,25 @@
 	import { PUBLIC_MAP_STYLE_URL } from '$app/env/public';
 	import { NavigationControl, type Map as MapLibreMap } from 'maplibre-gl';
 	import Map from '#lib/maps/Map.svelte';
+	import { projectMapStyleUrl } from '#lib/projects/project-map-style.ts';
 	import { PROJECT_MAP_ZOOM } from '#lib/projects/project.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	let mapState = $state<{ projectId: string; status: 'ready' | 'error' }>();
-	const mapStatus = $derived(mapState?.projectId === data.project.id ? mapState.status : 'loading');
+	const style = $derived(projectMapStyleUrl(PUBLIC_MAP_STYLE_URL, data.project.mapStyle));
+	const mapKey = $derived(`${data.project.id}:${style}`);
+	let mapState = $state<{ key: string; status: 'ready' | 'error' }>();
+	const mapStatus = $derived(mapState?.key === mapKey ? mapState.status : 'loading');
 
 	function mapUnavailable() {
-		if (mapStatus !== 'ready') mapState = { projectId: data.project.id, status: 'error' };
+		if (mapStatus !== 'ready') mapState = { key: mapKey, status: 'error' };
 	}
 
 	function connectMap(map: MapLibreMap) {
 		map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
 
-		const projectId = data.project.id;
-		const loaded = () => { mapState = { projectId, status: 'ready' }; };
+		const key = mapKey;
+		const loaded = () => { mapState = { key, status: 'ready' }; };
 		map.once('load', loaded);
 		map.on('error', mapUnavailable);
 		return () => {
@@ -41,15 +44,15 @@
 	</header>
 
 	<div class="relative isolate min-h-0 flex-1 bg-ui-bg-subtle">
-		{#if PUBLIC_MAP_STYLE_URL}
-			{#key data.project.id}
-				<Map style={PUBLIC_MAP_STYLE_URL} center={[data.project.longitude, data.project.latitude]}
+		{#if style}
+			{#key mapKey}
+				<Map {style} center={[data.project.longitude, data.project.latitude]}
 					zoom={PROJECT_MAP_ZOOM} class="min-h-0!" onMapReady={connectMap} onInitializationError={mapUnavailable} />
 			{/key}
 		{/if}
-		{#if !PUBLIC_MAP_STYLE_URL || mapStatus !== 'ready'}
+		{#if !style || mapStatus !== 'ready'}
 			<p role="status" class="absolute top-3 left-3 z-10 max-w-[calc(100%-4rem)] rounded-lg border border-ui-border-default bg-ui-bg-elevated px-3 py-2 text-sm">
-				{#if !PUBLIC_MAP_STYLE_URL}
+				{#if !style}
 					The configured map style is unavailable.
 				{:else if mapStatus === 'error'}
 					The map could not load. Reload the page to try again.

@@ -2,9 +2,9 @@
 	import { page } from '$app/state';
 	import CameraCatalog from '#lib/cameras/CameraCatalog.svelte';
 	import CameraManagementTabs from '#lib/cameras/CameraManagementTabs.svelte';
-	import CameraModelToaster from '#lib/cameras/CameraModelToaster.svelte';
 	import ModelStatusAction from '#lib/cameras/ModelStatusAction.svelte';
 	import { catalogHref, catalogQuery } from '#lib/cameras/catalog.ts';
+	import ToastNotice from '#lib/feedback/ToastNotice.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -23,7 +23,7 @@
 	<a href={catalogHref(`${base}/editor`, query)} class="rounded-lg bg-ui-accent px-4 py-3 font-bold text-ui-on-accent">Add camera model</a>
 </header>
 <CameraManagementTabs current="models" />
-<CameraModelToaster notice={saveNotice} />
+<ToastNotice notice={saveNotice ? { title: saveNotice } : undefined} />
 {#if form?.message}
 	<p role="status" class="mb-4 rounded-lg border border-ui-border-default bg-ui-bg-elevated p-3"
 		class:text-ui-error={!form.success}>{form.message}</p>

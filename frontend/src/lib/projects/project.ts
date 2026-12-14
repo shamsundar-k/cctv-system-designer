@@ -1,3 +1,5 @@
+import { DEFAULT_PROJECT_MAP_STYLE, isProjectMapStyle, type ProjectMapStyle } from './project-map-style.ts';
+
 export const MAX_PROJECT_NAME = 100;
 export const MAX_PROJECT_DESCRIPTION = 500;
 export const MAX_MAP_LATITUDE = 85.051129;
@@ -5,7 +7,7 @@ export const PROJECT_MAP_ZOOM = 16;
 
 export type ProjectCenter = { longitude: number; latitude: number };
 export type ProjectSummary = { id: string; name: string; description: string };
-export type Project = ProjectSummary & ProjectCenter;
+export type Project = ProjectSummary & ProjectCenter & { mapStyle: ProjectMapStyle };
 
 export function parseProjectCenter(longitude: string, latitude: string): ProjectCenter | null {
 	if (!longitude.trim() || !latitude.trim()) return null;
@@ -28,7 +30,8 @@ export function readProjectForm(data: FormData) {
 		name: read('name'),
 		description: read('description'),
 		longitude: read('longitude'),
-		latitude: read('latitude')
+		latitude: read('latitude'),
+		mapStyle: read('mapStyle')
 	};
 	const errors: Partial<Record<keyof typeof values, string>> = {};
 
@@ -37,6 +40,10 @@ export function readProjectForm(data: FormData) {
 	}
 	if (values.description.length > MAX_PROJECT_DESCRIPTION) {
 		errors.description = 'Use 500 characters or fewer.';
+	}
+	const mapStyle = isProjectMapStyle(values.mapStyle) ? values.mapStyle : null;
+	if (data.has('mapStyle') && !mapStyle) {
+		errors.mapStyle = 'Choose a map style from the list.';
 	}
 
 	const center = parseProjectCenter(values.longitude, values.latitude);
@@ -49,13 +56,13 @@ export function readProjectForm(data: FormData) {
 		}
 	}
 
-	return { values, errors, center };
+	return { values, errors, center, mapStyle: mapStyle ?? DEFAULT_PROJECT_MAP_STYLE };
 }
 
 export type ProjectFormErrors = ReturnType<typeof readProjectForm>['errors'];
 export type ProjectFormValues = ReturnType<typeof readProjectForm>['values'];
 
 export function projectFormValues(project: Omit<Project, 'id'>): ProjectFormValues {
-	const { name, description, longitude, latitude } = project;
-	return { name, description, longitude: String(longitude), latitude: String(latitude) };
+	const { name, description, longitude, latitude, mapStyle } = project;
+	return { name, description, longitude: String(longitude), latitude: String(latitude), mapStyle };
 }

@@ -4,7 +4,7 @@ export const variables = defineEnvVars({
 	PUBLIC_MAP_STYLE_URL: {
 		public: true,
 		schema: (value) => value?.trim() || undefined,
-		description: 'Browser-accessible URL of the Maps lab style JSON.'
+		description: 'Browser-accessible URL of the default Martin map style JSON.'
 	},
 	PGHOST: { schema: (value) => value ?? 'localhost' },
 	PGPORT: { schema: (value) => value ?? '5432' },

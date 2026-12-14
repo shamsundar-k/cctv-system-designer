@@ -10,15 +10,16 @@ export const load: PageServerLoad = ({ locals }) => {
 export const actions: Actions = {
 	default: async ({ locals, request }) => {
 		const user = requireProjectUser(locals.user);
-		const { values, errors, center } = readProjectForm(await request.formData());
+		const { values, errors, center, mapStyle } = readProjectForm(await request.formData());
 		if (!center || Object.keys(errors).length) return fail(400, { values, errors });
 
 		let id: string;
 		try {
-			id = await createProject(user.id, values.name, values.description, center);
-		} catch {
+			id = await createProject(user.id, values.name, values.description, center, mapStyle);
+		} catch (cause) {
+			console.error('Unable to create project', cause);
 			return fail(503, { values, message: 'The project could not be saved. Please try again.' });
 		}
-		redirect(303, `/dashboard/projects/${id}`);
+		redirect(303, `/dashboard/projects/${id}?saved=created`);
 	}
 };

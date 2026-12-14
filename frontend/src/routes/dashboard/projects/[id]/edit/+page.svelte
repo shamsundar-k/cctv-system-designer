@@ -7,14 +7,14 @@
 	let { data, form }: PageProps = $props();
 </script>
 
-<svelte:head><title>Edit project — CCTV Designer</title></svelte:head>
+<svelte:head><title>Project settings — CCTV Designer</title></svelte:head>
 
-<main class="mx-auto w-full max-w-[1180px] px-4 py-8 sm:px-6 sm:py-11">
-	<section class="max-w-3xl rounded-xl border border-ui-border-default bg-ui-bg-elevated p-4 sm:p-6">
-		<h1 class="mb-5 font-serif text-3xl font-bold">Edit project</h1>
+<main class="w-full px-4 py-8 sm:px-6 sm:py-11">
+	<section class="rounded-xl border border-ui-border-default bg-ui-bg-elevated p-4 sm:p-6">
+		<h1 class="mb-5 font-serif text-3xl font-bold">Project settings</h1>
 		{#key data.project.id}
 			<ProjectForm style={PUBLIC_MAP_STYLE_URL} values={form?.values ?? projectFormValues(data.project)}
-				errors={form?.errors} message={form?.message} editing cancelHref={`/dashboard/projects/${data.project.id}`} />
+				feedback={form} editing cancelHref={`/dashboard/projects/${data.project.id}`} />
 		{/key}
 	</section>
 </main>
