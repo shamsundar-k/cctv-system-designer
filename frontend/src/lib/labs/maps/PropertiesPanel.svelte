@@ -2,8 +2,9 @@
 	import type { InventoryItem } from './inventory';
 	import { formatDistance, measurePath } from './measurements';
 
-	let { element, directionPreview, showCoverage, onName, onDirectionPreview, onDirection, onCoverage, onKeep }: {
+	let { element, canEditPolygon, directionPreview, showCoverage, onName, onDirectionPreview, onDirection, onCoverage, onKeep }: {
 		element: InventoryItem | undefined;
+		canEditPolygon: boolean;
 		directionPreview: number | null;
 		showCoverage: boolean;
 		onName: (name: string) => void;
@@ -45,6 +46,7 @@
 				/>
 			</label>
 			{/if}
+			{#if canEditPolygon}<p class="text-xs text-ui-text-secondary">Drag a corner handle to reshape the polygon. Drag inside to move it. Press Esc during a drag to cancel.</p>{/if}
 			{#if element.type === 'camera'}
 				<label class="grid gap-1.5 text-sm font-semibold">
 					<span class="flex items-center justify-between gap-2">Direction <span class="font-normal text-ui-text-secondary tabular-nums">{directionPreview ?? element.direction}°</span></span>

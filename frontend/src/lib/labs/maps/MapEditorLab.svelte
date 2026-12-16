@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import type { LineString, Polygon } from 'geojson';
 	import ElementsPanel from './ElementsPanel.svelte';
 	import FloatingPanel from './FloatingPanel.svelte';
 	import MapStage from './MapStage.svelte';
@@ -9,6 +10,7 @@
 	import { formatDistance, measurePath, measureSegment, type Measurement, type MeasurementMode } from './measurements';
 	import { folderOptions, measurementItem, type Folder, type InventoryItem, type InventoryView } from './inventory';
 	import { mockProject, type Coordinates, type MapElement } from './mock-project';
+	import { shapeTools, type ShapeTool } from './shape-drawing';
 
 	let { style }: { style: string } = $props();
 
@@ -29,7 +31,10 @@
 	let placing = $state(false);
 	let exitDialog: HTMLDialogElement;
 	let nextCamera = mockProject.elements.filter((element) => element.type === 'camera').length + 1;
-	let geometryMode = $state<'line' | 'polygon' | null>(null);
+	let shapeMode = $state<ShapeTool | null>(null);
+	let drawOpen = $state(false);
+	let drawingTools = $state<HTMLDivElement>();
+	let drawnShape = $state('');
 	let view = $state<InventoryView>('types');
 	let destination = $state<string>();
 	let stage: ReturnType<typeof MapStage>;
@@ -45,9 +50,10 @@
 	let nextMeasurement = 2;
 	const items = $derived([...currentElements, ...currentProject.measurements.map((item) => measurementItem(item, false)), ...temporaryMeasurements.map((item) => measurementItem(item, true))]);
 	const selected = $derived(items.find((element) => element.id === selectedId));
-	const activeTool = $derived<MapTool>(placing ? 'camera' : geometryMode ?? (measureMode ? 'measure' : 'select'));
+	const activeTool = $derived<MapTool>(placing ? 'camera' : shapeMode ? 'draw' : measureMode ? 'measure' : 'select');
+	const editableZone = $derived(activeTool === 'select' && !drawOpen && !measureOpen && selected?.type === 'zone' ? selected : null);
 	const destinationName = $derived(folderOptions(currentProject.folders).find((folder) => folder.id === destination)?.path);
-	const canFinish = $derived(measurePoints.length >= (geometryMode === 'polygon' ? 3 : 2));
+	const canFinishMeasurement = $derived(measurePoints.length >= 2);
 	const segments = $derived(measurePath(measurePoints));
 	const lastPoint = $derived(measurePoints.at(-1));
 	const preview = $derived(cursor && lastPoint ? measureSegment(lastPoint, cursor) : null);
@@ -60,6 +66,10 @@
 	const narrow = $derived(viewportWidth < 640);
 	const showElements = $derived(elementsOpen && (!narrow || !propertiesOpen || activePanel === 'elements'));
 	const showProperties = $derived(propertiesOpen && (!narrow || !elementsOpen || activePanel === 'properties'));
+
+	$effect(() => {
+		if (drawOpen) drawingTools?.querySelector('button')?.focus();
+	});
 
 	function togglePanel(panel: Panel) {
 		if (panel === 'elements') {
@@ -104,9 +114,16 @@
 
 	function chooseTool(tool: MapTool) {
 		if (tool === 'measure') return toggleMeasurements();
+		const open = tool === 'draw' && !drawOpen;
 		resetTool();
 		placing = tool === 'camera';
-		if (tool === 'line' || tool === 'polygon') geometryMode = tool;
+		drawOpen = open;
+	}
+
+	function chooseShape(tool: ShapeTool) {
+		drawOpen = false;
+		drawnShape = '';
+		shapeMode = tool;
 	}
 
 	function placeCamera(position: Coordinates) {
@@ -139,38 +156,58 @@
 
 	function resetTool() {
 		placing = false;
-		geometryMode = null;
+		shapeMode = null;
+		drawOpen = false;
 		measureOpen = false;
 		measureMode = null;
 		measurePoints = [];
 		cursor = null;
 	}
 
-	function finishDrawing() {
-		if (!canFinish) return;
-		if (geometryMode) {
-			const number = nextGeometry++;
-			const base = { id: `shape-${number}`, folderId: destination };
-			const element: MapElement = geometryMode === 'line'
-				? { ...base, type: 'line', name: `Line ${number}`, points: measurePoints }
-				: { ...base, type: 'zone', name: `Polygon ${number}`, boundary: [...measurePoints, measurePoints[0]] };
-			currentProject = { ...currentProject, elements: [...currentElements, element] };
-			selectElement(element.id);
-		} else if (measureMode) {
-			const id = nextMeasurement++;
-			temporaryMeasurements = [...temporaryMeasurements, { id, mode: measureMode, points: measurePoints, folderId: destination }];
-			measurementsVisible = true;
-			selectElement(`measurement-${id}`);
-		}
+	function cancelTool() {
+		if (drawOpen || shapeMode) document.getElementById('map-draw-tool')?.focus();
+		resetTool();
+	}
+
+	function finishShape(geometry: LineString | Polygon) {
+		if (!shapeMode) return;
+		const number = nextGeometry++;
+		const name = `${shapeTools[shapeMode].label} ${number}`;
+		const base = { id: `shape-${number}`, folderId: destination, name };
+		const element: MapElement = geometry.type === 'LineString'
+			? { ...base, type: 'line', points: geometry.coordinates.map(([lng, lat]) => [lng, lat]) }
+			: { ...base, type: 'zone', boundary: geometry.coordinates[0].map(([lng, lat]) => [lng, lat]) };
+		currentProject = { ...currentProject, elements: [...currentElements, element] };
+		selectElement(element.id);
+		drawnShape = `${name} added to project elements.`;
+		resetTool();
+	}
+
+	function editPolygon(id: string, geometry: Polygon) {
+		if (editableZone?.id !== id) return;
+		const boundary = geometry.coordinates[0].map(([lng, lat]): Coordinates => [lng, lat]);
+		if (JSON.stringify(boundary) === JSON.stringify(editableZone.boundary)) return;
+
+		currentProject = {
+			...currentProject,
+			elements: currentElements.map((element) => element.type === 'zone' && element.id === id ? { ...element, boundary } : element)
+		};
+	}
+
+	function finishMeasurement() {
+		if (!measureMode || !canFinishMeasurement) return;
+		const id = nextMeasurement++;
+		temporaryMeasurements = [...temporaryMeasurements, { id, mode: measureMode, points: measurePoints, folderId: destination }];
+		measurementsVisible = true;
+		selectElement(`measurement-${id}`);
 		resetTool();
 	}
 
 	function addMeasurePoint(point: Coordinates) {
 		if (lastPoint?.[0] === point[0] && lastPoint[1] === point[1]) return;
-		if (geometryMode === 'polygon' && measurePoints.some(([lng, lat]) => lng === point[0] && lat === point[1])) return;
 		measurePoints = [...measurePoints, point];
 		cursor = null;
-		if (measureMode === 'distance' && measurePoints.length === 2) finishDrawing();
+		if (measureMode === 'distance' && measurePoints.length === 2) finishMeasurement();
 	}
 
 	function keepMeasurement(measurement: Measurement) {
@@ -224,14 +261,17 @@
 
 	function handleKey(event: KeyboardEvent) {
 		if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
-		if (event.key === 'Escape' && (activeTool !== 'select' || measureOpen)) {
+		if (event.key === 'Escape' && (activeTool !== 'select' || drawOpen || measureOpen)) {
 			event.preventDefault();
-			resetTool();
+			cancelTool();
+		} else if (event.key === 'Escape' && editableZone) {
+			event.preventDefault();
+			selectElement(null);
 		}
-		if (event.key === 'Enter' && (geometryMode || measureMode === 'path') && canFinish &&
+		if (event.key === 'Enter' && measureMode === 'path' && canFinishMeasurement &&
 			!(event.target instanceof Element && event.target.closest('button, input, a, summary, select'))) {
 			event.preventDefault();
-			finishDrawing();
+			finishMeasurement();
 		}
 	}
 
@@ -246,9 +286,10 @@
 <div class="flex flex-1 flex-col overflow-hidden rounded-lg border border-ui-border-default bg-ui-bg-elevated text-ui-text-primary">
 	<ProjectToolbar name={mockProject.name} {dirty} onSave={() => lastSaved = JSON.stringify(currentProject)} onExit={exit} />
 	<MapStage bind:this={stage} {style} elements={currentElements} {selectedId} {directionPreview} {showCoverage} {placing}
-		drawing={geometryMode !== null || measureMode !== null} measuring={measureMode !== null} {measurePoints} {cursor} measurements={visibleMeasurements}
+		{shapeMode} {editableZone} measuring={measureMode !== null} {measurePoints} {cursor} measurements={visibleMeasurements}
 		onReady={() => mapReady = true} onSelect={(id) => id ? openProperties(id) : selectElement(null)} onPlace={placeCamera}
-		onMeasurePoint={addMeasurePoint} onMeasureMove={(point) => cursor = point}>
+		onShape={finishShape} onEditPolygon={editPolygon} onMeasurePoint={addMeasurePoint} onMeasureMove={(point) => cursor = point}>
+		<p class="sr-only" role="status">{drawnShape}</p>
 		{#if showElements}
 			<FloatingPanel panel="elements" title="Project elements" onClose={closeElements}>
 				<ElementsPanel {items} folders={currentProject.folders} {view} {destination} {selectedId}
@@ -259,13 +300,24 @@
 		{/if}
 		{#if showProperties}
 			<FloatingPanel panel="properties" title="Properties" onClose={() => togglePanel('properties')}>
-				<PropertiesPanel element={selected} {directionPreview} {showCoverage} onName={updateName} onDirectionPreview={(direction) => directionPreview = direction} onDirection={updateDirection} onCoverage={(visible) => showCoverage = visible}
+				<PropertiesPanel element={selected} canEditPolygon={editableZone !== null} {directionPreview} {showCoverage} onName={updateName} onDirectionPreview={(direction) => directionPreview = direction} onDirection={updateDirection} onCoverage={(visible) => showCoverage = visible}
 					onKeep={(id) => { const item = temporaryMeasurements.find((measurement) => measurement.id === id); if (item) keepMeasurement(item); }} />
 			</FloatingPanel>
 		{/if}
-		<MapToolbar elementsOpen={showElements} propertiesOpen={showProperties} {mapReady} {measureOpen} active={activeTool}
+		<MapToolbar elementsOpen={showElements} propertiesOpen={showProperties} {mapReady} {drawOpen} {measureOpen} active={activeTool}
 			onTool={chooseTool} onToggle={togglePanel}>
-			{#if measureOpen}
+			{#if drawOpen}
+				<div id="map-draw-modes" bind:this={drawingTools} class="pointer-events-auto absolute bottom-full left-1/2 mb-2 grid w-60 -translate-x-1/2 grid-cols-4 gap-1 rounded-lg border border-ui-border-default bg-ui-bg-elevated p-1.5 shadow-lg" role="group" aria-label="Drawing tools">
+					{#each Object.entries(shapeTools) as [tool, shape]}
+						<button type="button"
+							class="grid min-h-12 cursor-pointer place-items-center content-center gap-1 rounded-md px-0.5 text-xs font-semibold hover:bg-ui-interactive-hover"
+							onclick={() => chooseShape(tool as ShapeTool)}>
+							<svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d={shape.icon} /></svg>
+							{shape.label}
+						</button>
+					{/each}
+				</div>
+			{:else if measureOpen}
 				<div id="map-measure-modes" class="pointer-events-auto absolute bottom-full left-1/2 mb-2 grid w-48 -translate-x-1/2 gap-1 rounded-lg border border-ui-border-default bg-ui-bg-elevated p-1.5 shadow-lg" role="group" aria-label="Measurement tools">
 					<button type="button" class="cursor-pointer rounded px-2 py-1.5 text-left text-sm hover:bg-ui-interactive-hover" onclick={() => { measureOpen = false; measureMode = 'distance'; }}>Two-point distance</button>
 					<button type="button" class="cursor-pointer rounded px-2 py-1.5 text-left text-sm hover:bg-ui-interactive-hover" onclick={() => { measureOpen = false; measureMode = 'path'; }}>Multi-point path</button>
@@ -275,14 +327,14 @@
 			{:else if activeTool !== 'select'}
 				<div class="pointer-events-auto absolute bottom-full left-1/2 mb-2 grid w-60 -translate-x-1/2 gap-1 rounded-lg border border-ui-border-default bg-ui-bg-elevated p-2.5 text-xs shadow-lg">
 					<div class="flex items-baseline justify-between gap-2 font-bold">
-						<span>{placing ? 'Place camera' : geometryMode === 'line' ? 'Draw line' : geometryMode === 'polygon' ? 'Draw polygon' : measureMode === 'distance' ? 'Two-point distance' : 'Multi-point path'}</span>
+						<span>{placing ? 'Place camera' : shapeMode ? shapeTools[shapeMode].label : measureMode === 'distance' ? 'Two-point distance' : 'Multi-point path'}</span>
 						{#if measureMode && (segments.length || preview !== null)}<span class="tabular-nums">{formatDistance(segments.reduce((sum, distance) => sum + distance, preview ?? 0))}</span>{/if}
 					</div>
-					<p class="text-ui-text-secondary">{placing ? 'Click the map to place the camera.' : measureMode === 'distance' ? (measurePoints.length ? 'Click the end point.' : 'Click the start point.') : 'Click to add a point. Enter to finish.'}</p>
+					<p class="text-ui-text-secondary" aria-live="polite">{placing ? 'Click the map to place the camera.' : shapeMode ? shapeTools[shapeMode].instructions : measureMode === 'distance' ? (measurePoints.length ? 'Click the end point.' : 'Click the start point.') : 'Click to add a point. Enter to finish.'}</p>
 					{#if destinationName}<p class="truncate text-ui-text-secondary" title={destinationName}>Folder: {destinationName}</p>{/if}
 					<div class="flex justify-end gap-1">
-						<button type="button" class="cursor-pointer rounded px-2 py-1 text-ui-text-link hover:bg-ui-interactive-hover" onclick={resetTool}>Cancel</button>
-						{#if geometryMode || measureMode === 'path'}<button type="button" class="rounded px-2 py-1 font-bold enabled:cursor-pointer enabled:hover:bg-ui-interactive-hover disabled:text-ui-disabled-text" disabled={!canFinish} onclick={finishDrawing}>Finish</button>{/if}
+						<button type="button" class="cursor-pointer rounded px-2 py-1 text-ui-text-link hover:bg-ui-interactive-hover" onclick={cancelTool}>Cancel</button>
+						{#if measureMode === 'path'}<button type="button" class="rounded px-2 py-1 font-bold enabled:cursor-pointer enabled:hover:bg-ui-interactive-hover disabled:text-ui-disabled-text" disabled={!canFinishMeasurement} onclick={finishMeasurement}>Finish</button>{/if}
 					</div>
 				</div>
 			{/if}

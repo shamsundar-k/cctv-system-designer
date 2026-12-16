@@ -4,17 +4,19 @@
 	import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
 	import Map from '#lib/maps/Map.svelte';
 	import { formatDistance, measurePath, measureSegment, type Measurement } from './measurements';
-	import { mockProject, type Camera, type Coordinates, type MapElement } from './mock-project';
+	import { mockProject, type Camera, type Coordinates, type MapElement, type Zone } from './mock-project';
+	import { createShapeDrawing, isPolygonEditTarget, selectEditablePolygon, type ShapeTool } from './shape-drawing';
 
-	let { style, elements, selectedId, directionPreview, showCoverage, placing, drawing, measuring, measurePoints, cursor, measurements,
-		onReady, onSelect, onPlace, onMeasurePoint, onMeasureMove, children }: {
+	let { style, elements, selectedId, directionPreview, showCoverage, placing, shapeMode, editableZone, measuring, measurePoints, cursor, measurements,
+		onReady, onSelect, onPlace, onShape, onEditPolygon, onMeasurePoint, onMeasureMove, children }: {
 		style: string;
 		elements: MapElement[];
 		selectedId: string | null;
 		directionPreview: number | null;
 		showCoverage: boolean;
 		placing: boolean;
-		drawing: boolean;
+		shapeMode: ShapeTool | null;
+		editableZone: Zone | null;
 		measuring: boolean;
 		measurePoints: Coordinates[];
 		cursor: Coordinates | null;
@@ -22,6 +24,8 @@
 		onReady: () => void;
 		onSelect: (id: string | null) => void;
 		onPlace: (position: Coordinates) => void;
+		onShape: (geometry: LineString | Polygon) => void;
+		onEditPolygon: (id: string, geometry: Polygon) => void;
 		onMeasurePoint: (position: Coordinates) => void;
 		onMeasureMove: (position: Coordinates | null) => void;
 		children: Snippet;
@@ -38,6 +42,8 @@
 	let stage: HTMLDivElement;
 	let map = $state.raw<MapLibreMap>();
 	let previewLabel = $state.raw<Marker>();
+	let shapeDrawing = $state.raw<ReturnType<typeof createShapeDrawing>>();
+	let editableZoneId = $state<string | null>(null);
 
 	export function zoomTo(points: Coordinates[]) {
 		if (!map || !points.length) return;
@@ -78,7 +84,6 @@
 			}
 			if (points.length < 2) continue;
 			features.push({ ...line(points), properties: { id, selected: id !== null && id === selectedId } });
-			if (!id && !measuring) continue;
 			measurePath(points).forEach((distance, index) => {
 				const label = measurementLabel();
 				label.getElement().textContent = formatDistance(distance);
@@ -103,10 +108,6 @@
 		}
 
 		source.setData(line([start, cursor]));
-		if (!measuring) {
-			label.remove();
-			return;
-		}
 		const element = label.getElement();
 		element.textContent = formatDistance(measureSegment(start, cursor));
 		label.setLngLat(midpoint(start, cursor));
@@ -115,9 +116,24 @@
 
 	$effect(() => {
 		const zoom = map?.doubleClickZoom;
-		if (!drawing || !zoom?.isEnabled()) return;
+		if ((!measuring && !shapeMode) || !zoom?.isEnabled()) return;
 		zoom.disable();
 		return () => zoom.enable();
+	});
+
+	$effect(() => {
+		const draw = shapeDrawing;
+		if (!draw) return;
+
+		draw.setMode('static');
+		draw.clear();
+		editableZoneId = null;
+		if (shapeMode) {
+			draw.setMode(shapeMode);
+			map?.getCanvas().focus({ preventScroll: true });
+		} else if (editableZone && selectEditablePolygon(draw, editableZone)) {
+			editableZoneId = editableZone.id;
+		}
 	});
 
 	function coverageBoundary(camera: Camera, direction: number): Coordinates[] {
@@ -145,7 +161,7 @@
 		const features: Feature<Point | Polygon | LineString>[] = elements.map((element) => ({
 			type: 'Feature',
 			id: element.id,
-			properties: { id: element.id, type: element.type, selected: element.id === selectedId },
+			properties: { id: element.id, type: element.type, selected: element.id === selectedId, editing: element.id === editableZoneId },
 			geometry: element.type === 'camera'
 				? { type: 'Point', coordinates: element.position }
 				: element.type === 'line' ? { type: 'LineString', coordinates: element.points } : { type: 'Polygon', coordinates: [element.boundary] }
@@ -165,6 +181,9 @@
 		instance.addControl(new NavigationControl({ showCompass: false }), 'top-right');
 		instance.addControl(new AttributionControl({ compact: true }), 'top-right');
 
+		// Terra Draw can commit on pointerup before MapLibre dispatches the click for the same gesture.
+		let ignoreShapeClick = false;
+
 		const onLoad = () => {
 			const colors = getComputedStyle(stage);
 			const primary = colors.getPropertyValue('--color-primary').trim();
@@ -176,12 +195,16 @@
 				id: zoneLayer, type: 'fill', source: sourceId, filter: ['==', ['get', 'type'], 'zone'],
 				paint: {
 					'fill-color': ['case', ['boolean', ['get', 'selected'], false], accent, primary],
-					'fill-opacity': ['case', ['boolean', ['get', 'selected'], false], 0.42, 0.22]
+					'fill-opacity': ['case', ['boolean', ['get', 'editing'], false], 0, ['boolean', ['get', 'selected'], false], 0.42, 0.22]
 				}
 			});
 			instance.addLayer({
 				id: 'lab-zone-outlines', type: 'line', source: sourceId, filter: ['==', ['get', 'type'], 'zone'],
-				paint: { 'line-color': ['case', ['boolean', ['get', 'selected'], false], accent, primary], 'line-width': 2, 'line-dasharray': [3, 2] }
+				paint: {
+					'line-color': ['case', ['boolean', ['get', 'selected'], false], accent, primary],
+					'line-opacity': ['case', ['boolean', ['get', 'editing'], false], 0, 1],
+					'line-width': 2, 'line-dasharray': [3, 2]
+				}
 			});
 			instance.addLayer({
 				id: 'lab-camera-coverage', type: 'fill', source: sourceId, filter: ['==', ['get', 'type'], 'coverage'],
@@ -215,15 +238,22 @@
 				paint: { 'circle-color': accent, 'circle-radius': 4, 'circle-stroke-color': onPrimary, 'circle-stroke-width': 1.5 }
 			});
 			previewLabel = measurementLabel(true);
+			shapeDrawing = createShapeDrawing(instance, stage, (geometry) => {
+				ignoreShapeClick = true;
+				onShape(geometry);
+			}, (id, geometry) => {
+				ignoreShapeClick = true;
+				onEditPolygon(id, geometry);
+			});
 			map = instance;
 			onReady();
 		};
 
 		const canvas = instance.getCanvas();
 		const tooltip = new Popup({ closeButton: false, closeOnClick: false, offset: 12, className: 'lab-element-tooltip' });
-		const elementAt = (event: MapMouseEvent) => {
+		const elementAt = (point: MapMouseEvent['point']) => {
 			if (!instance.getLayer(cameraLayer)) return;
-			const [element] = instance.queryRenderedFeatures(event.point, { layers: [cameraLayer, zoneLayer, lineLayer, measurementLayer] });
+			const [element] = instance.queryRenderedFeatures(point, { layers: [cameraLayer, zoneLayer, lineLayer, measurementLayer] });
 			const id: unknown = element?.properties.id;
 			if (typeof id !== 'string') return;
 			const placed = elements.find((candidate) => candidate.id === id);
@@ -231,17 +261,47 @@
 			if (placed) return placed;
 			if (measurement) return { id, name: measurement.name ?? `Measurement ${measurement.id}` };
 		};
+		const hitsEditablePolygon = (event: MouseEvent) =>
+			editableZoneId !== null && shapeDrawing !== undefined && isPolygonEditTarget(shapeDrawing, event);
+		let polygonPointer: { id: number; pan: boolean; rotate: boolean } | undefined;
+		const onPointerDown = (event: PointerEvent) => {
+			ignoreShapeClick = false;
+			if (!event.isPrimary || event.button !== 0 || !hitsEditablePolygon(event)) return;
+
+			polygonPointer = { id: event.pointerId, pan: instance.dragPan.isEnabled(), rotate: instance.dragRotate.isEnabled() };
+			// Keep the release on the canvas if the drag crosses a floating panel.
+			canvas.setPointerCapture(event.pointerId);
+		};
+		const onPointerUp = (event: PointerEvent) => {
+			if (polygonPointer?.id === event.pointerId) polygonPointer = undefined;
+		};
+		const onPointerCancel = (event: PointerEvent) => {
+			if (polygonPointer?.id !== event.pointerId) return;
+
+			if (polygonPointer.pan) instance.dragPan.enable();
+			if (polygonPointer.rotate) instance.dragRotate.enable();
+			polygonPointer = undefined;
+			onSelect(null);
+		};
 		const clearTooltip = () => {
 			canvas.style.cursor = '';
 			tooltip.remove();
 		};
 		const onMove = (event: MapMouseEvent) => {
-			if (drawing) {
+			if (shapeMode) {
+				tooltip.remove();
+				return;
+			}
+			if (measuring) {
 				clearTooltip();
 				if (measurePoints.length) onMeasureMove([event.lngLat.lng, event.lngLat.lat]);
 				return;
 			}
-			const element = !placing && elementAt(event);
+			if ((editableZoneId && !instance.dragPan.isEnabled()) || hitsEditablePolygon(event.originalEvent)) {
+				tooltip.remove();
+				return;
+			}
+			const element = !placing && elementAt(event.point);
 			if (!element) {
 				clearTooltip();
 				return;
@@ -251,8 +311,9 @@
 			if (!tooltip.isOpen()) tooltip.addTo(instance);
 		};
 		const onClick = (event: MapMouseEvent) => {
+			if (shapeMode || ignoreShapeClick) return;
 			clearTooltip();
-			if (drawing) {
+			if (measuring) {
 				onMeasurePoint([event.lngLat.lng, event.lngLat.lat]);
 				return;
 			}
@@ -262,30 +323,38 @@
 				return;
 			}
 
-			onSelect(elementAt(event)?.id ?? null);
+			onSelect(hitsEditablePolygon(event.originalEvent) ? editableZoneId : elementAt(event.point)?.id ?? null);
 		};
 		const onPointerLeave = () => {
+			if (shapeMode) return;
 			clearTooltip();
-			if (drawing) onMeasureMove(null);
+			if (measuring) onMeasureMove(null);
 		};
 
 		instance.once('load', onLoad);
 		instance.on('click', onClick);
 		instance.on('mousemove', onMove);
+		canvas.addEventListener('pointerdown', onPointerDown, true);
+		canvas.addEventListener('pointerup', onPointerUp);
+		canvas.addEventListener('pointercancel', onPointerCancel);
 		canvas.addEventListener('mouseleave', onPointerLeave);
 
 		return () => {
 			instance.off('load', onLoad);
 			instance.off('click', onClick);
 			instance.off('mousemove', onMove);
+			canvas.removeEventListener('pointerdown', onPointerDown, true);
+			canvas.removeEventListener('pointerup', onPointerUp);
+			canvas.removeEventListener('pointercancel', onPointerCancel);
 			canvas.removeEventListener('mouseleave', onPointerLeave);
+			shapeDrawing?.stop();
 			previewLabel?.remove();
 			clearTooltip();
 		};
 	}
 </script>
 
-<div bind:this={stage} class="relative isolate min-h-[360px] flex-1 overflow-hidden bg-ui-bg-subtle" class:drawing={placing || drawing}>
+<div bind:this={stage} class="relative isolate min-h-[360px] flex-1 overflow-hidden bg-ui-bg-subtle" class:drawing={placing || measuring}>
 	<div class="absolute inset-0">
 		<Map {style} center={mockProject.center} zoom={mockProject.zoom} mapOptions={{ attributionControl: false }} onMapReady={connectMap} />
 	</div>
