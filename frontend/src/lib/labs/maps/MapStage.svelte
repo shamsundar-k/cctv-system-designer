@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { AttributionControl, LngLatBounds, Marker, NavigationControl, Popup, type GeoJSONSource, type Map as MapLibreMap, type MapMouseEvent } from 'maplibre-gl';
+	import { LngLatBounds, Marker, Popup, type GeoJSONSource, type Map as MapLibreMap, type MapMouseEvent } from 'maplibre-gl';
 	import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
-	import Map from '#lib/maps/Map.svelte';
+	import MapWorkspaceStage from '#lib/maps/MapWorkspaceStage.svelte';
 	import { formatDistance, measurePath, measureSegment, type Measurement } from './measurements';
 	import { mockProject, type Camera, type Coordinates, type MapElement, type Zone } from './mock-project';
 	import { createShapeDrawing, isPolygonEditTarget, selectEditablePolygon, type ShapeTool } from './shape-drawing';
@@ -39,7 +39,6 @@
 	const measurementSource = 'lab-measurements';
 	const previewSource = 'lab-measurement-preview';
 	const empty: FeatureCollection = { type: 'FeatureCollection', features: [] };
-	let stage: HTMLDivElement;
 	let map = $state.raw<MapLibreMap>();
 	let previewLabel = $state.raw<Marker>();
 	let shapeDrawing = $state.raw<ReturnType<typeof createShapeDrawing>>();
@@ -178,14 +177,12 @@
 	});
 
 	function connectMap(instance: MapLibreMap) {
-		instance.addControl(new NavigationControl({ showCompass: false }), 'top-right');
-		instance.addControl(new AttributionControl({ compact: true }), 'top-right');
-
 		// Terra Draw can commit on pointerup before MapLibre dispatches the click for the same gesture.
 		let ignoreShapeClick = false;
 
 		const onLoad = () => {
-			const colors = getComputedStyle(stage);
+			const container = instance.getContainer();
+			const colors = getComputedStyle(container);
 			const primary = colors.getPropertyValue('--color-primary').trim();
 			const accent = colors.getPropertyValue('--color-accent').trim();
 			const onPrimary = colors.getPropertyValue('--color-on-primary').trim();
@@ -238,7 +235,7 @@
 				paint: { 'circle-color': accent, 'circle-radius': 4, 'circle-stroke-color': onPrimary, 'circle-stroke-width': 1.5 }
 			});
 			previewLabel = measurementLabel(true);
-			shapeDrawing = createShapeDrawing(instance, stage, (geometry) => {
+			shapeDrawing = createShapeDrawing(instance, container, (geometry) => {
 				ignoreShapeClick = true;
 				onShape(geometry);
 			}, (id, geometry) => {
@@ -354,18 +351,12 @@
 	}
 </script>
 
-<div bind:this={stage} class="relative isolate min-h-[360px] flex-1 overflow-hidden bg-ui-bg-subtle" class:drawing={placing || measuring}>
-	<div class="absolute inset-0">
-		<Map {style} center={mockProject.center} zoom={mockProject.zoom} mapOptions={{ attributionControl: false }} onMapReady={connectMap} />
-	</div>
+<MapWorkspaceStage {style} center={mockProject.center} zoom={mockProject.zoom} onMapReady={connectMap}
+	class="min-h-[360px] {placing || measuring ? 'maplibregl-crosshair' : ''}">
 	{@render children()}
-</div>
+</MapWorkspaceStage>
 
 <style>
-	.drawing :global(.maplibregl-canvas-container) {
-		cursor: crosshair;
-	}
-
 	:global(.lab-distance-label) {
 		pointer-events: none;
 		border: 1px solid var(--color-border-default);

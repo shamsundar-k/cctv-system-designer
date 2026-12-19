@@ -7,6 +7,7 @@ export const PROJECT_MAP_ZOOM = 16;
 
 export type ProjectCenter = { longitude: number; latitude: number };
 export type ProjectSummary = { id: string; name: string; description: string };
+export type DashboardProject = ProjectSummary & { createdAt: string };
 export type Project = ProjectSummary & ProjectCenter & { mapStyle: ProjectMapStyle };
 
 export function parseProjectCenter(longitude: string, latitude: string): ProjectCenter | null {

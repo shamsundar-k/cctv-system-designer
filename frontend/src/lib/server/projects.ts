@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { homeForRole } from '#lib/auth/home.ts';
 import type { ProjectMapStyle } from '#lib/projects/project-map-style.ts';
-import type { Project, ProjectCenter, ProjectSummary } from '#lib/projects/project.ts';
+import type { DashboardProject, Project, ProjectCenter, ProjectSummary } from '#lib/projects/project.ts';
 import { requireUser } from './authorization';
 import { pool } from './db';
 
@@ -15,15 +15,15 @@ export function requireProjectUser(user: App.User | null) {
 	return currentUser;
 }
 
-export async function listProjects(ownerId: string) {
-	const { rows } = await pool.query<ProjectSummary>(
-		`SELECT id::text, name, description
+export async function listProjects(ownerId: string): Promise<DashboardProject[]> {
+	const { rows } = await pool.query<ProjectSummary & { createdAt: Date }>(
+		`SELECT id::text, name, description, created_at AS "createdAt"
 		 FROM projects
 		 WHERE owner_id = $1
 		 ORDER BY created_at DESC, projects.id DESC`,
 		[ownerId]
 	);
-	return rows;
+	return rows.map(({ createdAt, ...project }) => ({ ...project, createdAt: createdAt.toISOString() }));
 }
 
 export async function createProject(ownerId: string, name: string, description: string, center: ProjectCenter, mapStyle: ProjectMapStyle) {
