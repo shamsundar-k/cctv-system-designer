@@ -6,7 +6,7 @@ These instructions apply to this frontend and its descendants. Follow more speci
 
 ## Required workflow: develop features in labs first
 
-- Implement every new feature in the development labs before integrating it into the main application. Use `src/routes/admin/lab/<feature>/` for its route and `src/lib/labs/<feature>/` for its components, fixtures, and feature logic.
+- Implement major new feature in the development labs before integrating it into the main application.Confirm with user if the feature needs to be implemented first in development lab. Use `src/routes/admin/lab/<feature>/` for its route and `src/lib/labs/<feature>/` for its components, fixtures, and feature logic.
 - Review the existing lab index at `src/routes/admin/lab/+page.svelte`. Add a discoverable entry following its current pattern. The `[slug]` route has a server-side allowlist for placeholder labs; update it only when using that placeholder mechanism. Dedicated feature routes do not need placeholder registration.
 - Keep experimental behavior isolated. Do not change production pages, navigation, shared application behavior, global styles, or shared data contracts merely to make a prototype work. Minimal lab index registration is expected. If a feature needs broader changes, explain the dependency and isolate the prototype with fixtures or a lab-local adapter first.
 - Use deterministic sample data and in-memory state by default. Clearly label simulated saves and reset behavior. A lab route is not a database sandbox: do not write to live project data or run migrations merely to demonstrate a feature. Use existing server integrations only when the task calls for them and their side effects are understood.
@@ -22,7 +22,7 @@ Read these sources before adding UI:
 - `src/lib/styles/tailwind-theme.css`: mapping from design tokens into Tailwind utilities.
 - `src/app.css`: global foundations and existing reusable visual patterns.
 - Nearby lab and admin components: actual spacing, typography, controls, panels, interaction states, and responsive conventions.
-- `docs/map-editor-lab-design.md`: map editor-specific layout and behavior guidance; check it against the current implementation.
+
 
 Reuse semantic tokens for surfaces, text, borders, selection, focus, actions, and status. For example, use `var(--color-bg-surface)` and `var(--color-text-primary)` or their existing Tailwind mappings. Do not introduce a separate palette or hard-code UI colors where a token exists. Respect the project's green/orange visual language and all supported light/dark variants; inherit the existing theme mechanism rather than adding another theme store or switcher.
 
@@ -33,6 +33,7 @@ Use semantic HTML, labels, visible keyboard focus, accessible names for icon but
 ## Implementation conventions
 
 - Use TypeScript and the existing Svelte 5 conventions: `$props`, `$state`, `$derived`, snippets, and callback props where appropriate. Prefer derived values over effects that merely synchronize state.
+- Keep the components modular. Instead of having one large code component, split it into hiearchy of reusable components. 
 - Keep state ownership explicit. Children receive values and report user intent; avoid duplicate sources of truth and broad global state for lab-only features.
 - Keep route components thin as complexity grows. Separate UI, domain calculations, fixtures, and external-service adapters where useful, without adding speculative abstractions.
 - Follow existing imports, naming, and formatting, including the project's `#lib` import alias. Inspect installed APIs before adding dependencies. Do not add frameworks, state libraries, or packages for problems the current stack already solves.
