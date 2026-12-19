@@ -54,3 +54,9 @@ npm run build
 You can preview the production build with `npm run preview`.
 
 > To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+
+## Camera model photos
+
+Apply `migrations/013_add_camera_model_photo.sql` before deploying the updated editor and catalog. The server stores uploaded JPEG, PNG, and WebP files in `CAMERA_MODEL_PHOTO_DIR`, which defaults to `.camera-model-photos` relative to the server's working directory. Use a writable, persistent location outside public directories. Share the directory across app instances and back it up alongside PostgreSQL.
+
+The image limit is 2 MiB. Set any platform, adapter, or reverse-proxy request limit to at least 3 MiB to allow for multipart form data. Serve the uploads through the app's authenticated photo route.

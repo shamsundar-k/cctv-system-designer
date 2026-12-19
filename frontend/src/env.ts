@@ -10,6 +10,10 @@ export const variables = defineEnvVars({
 	PGPORT: { schema: (value) => value ?? '5432' },
 	PGDATABASE: { schema: (value) => value },
 	PGUSER: { schema: (value) => value },
-	PGPASSWORD: { schema: (value) => value }
+	PGPASSWORD: { schema: (value) => value },
+	CAMERA_MODEL_PHOTO_DIR: {
+		schema: (value) => value?.trim() || '.camera-model-photos',
+		description: 'Persistent server directory for uploaded camera model photo files.'
+	}
 });
 

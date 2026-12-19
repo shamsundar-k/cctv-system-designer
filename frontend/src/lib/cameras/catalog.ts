@@ -9,9 +9,16 @@ export type CameraModelSummary = {
 	resolution_x: number;
 	resolution_y: number;
 	is_active: boolean;
+	has_photo: boolean;
 };
 
-export type CameraModelDetails = ModelFields & { make_name: string; is_active: boolean; make_is_active: boolean };
+export type CameraModelDetails = ModelFields & {
+	id: string;
+	make_name: string;
+	is_active: boolean;
+	make_is_active: boolean;
+	has_photo: boolean;
+};
 
 export function catalogFilters(params: Pick<URLSearchParams, "get">, manage = false) {
 	const make = params.get('make') ?? '';

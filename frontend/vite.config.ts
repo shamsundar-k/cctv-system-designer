@@ -4,6 +4,15 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+	server: {
+		fs: {
+			// Keep uploaded photos behind the authenticated route in development.
+			deny: [
+				'.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**',
+				'**/camera-model-*.{jpg,png,webp}'
+			]
+		}
+	},
 	plugins: [
 		tailwindcss(),
 		sveltekit({

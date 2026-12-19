@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { catalogHref, catalogQuery, formatMeasurement, type CameraModelSummary } from './catalog';
 	import type { CameraMake } from './fields';
+	import { cameraPhotoHref } from './photo';
 
 	let { models, makes, params, base, actions }: {
 		models: CameraModelSummary[];
@@ -56,8 +57,16 @@
 				{#each models as model (model.id)}
 					<tr>
 						<td class="p-3 sm:p-4">
-							<a href={catalogHref(`${base}/${model.id}`, query)} class="font-bold wrap-anywhere text-ui-text-link hover:underline">{model.model}</a>
-							<span class="block text-ui-text-secondary sm:hidden">{model.make_name}</span>
+							<a href={catalogHref(`${base}/${model.id}`, query)} class="inline-flex items-center gap-3 text-ui-text-link hover:underline">
+								{#if model.has_photo}
+									<img src={cameraPhotoHref(model.id)} alt="" width="48" height="48" loading="lazy" decoding="async"
+										class="size-12 shrink-0 rounded-md border border-ui-border-subtle bg-ui-bg-subtle object-contain" />
+								{/if}
+								<span>
+									<span class="font-bold wrap-anywhere">{model.model}</span>
+									<span class="block text-ui-text-secondary sm:hidden">{model.make_name}</span>
+								</span>
+							</a>
 						</td>
 						<td class="hidden p-4 sm:table-cell">{model.make_name}</td>
 						<td class="p-3 sm:p-4">

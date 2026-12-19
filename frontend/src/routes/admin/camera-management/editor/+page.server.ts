@@ -10,10 +10,17 @@ import {
 import { hasValidSensorDimensions } from '#lib/cameras/optics.ts';
 import { estimateModelSensor } from '#lib/cameras/sensor-estimate.ts';
 import { requireAdmin } from '#lib/server/authorization.ts';
-import { pool } from '#lib/server/db.ts';
+import { withTransaction } from '#lib/server/db.ts';
 import { catalogHref, catalogQuery } from '#lib/cameras/catalog.ts';
 import { loadMakes, loadModel } from '#lib/server/camera-catalog.ts';
 import { createMake, findMakeByName, makeSaveError, readMakeName, validMakeName } from '#lib/server/camera-makes.ts';
+import {
+	cleanUncommittedCameraModelPhoto,
+	deleteCameraModelPhoto,
+	readCameraModelForm,
+	storeCameraModelPhoto,
+	validateCameraModelPhoto
+} from '#lib/server/camera-model-photos.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const ranges = [
@@ -86,7 +93,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 export const actions: Actions = {
 	addMake: async ({ locals, request }) => {
 		requireAdmin(locals.user);
-		const data = await request.formData();
+		const data = await readCameraModelForm(request);
+		if (!data) return fail(413, { makeName: '', makeError: 'The form is too large. Try again.' });
 		const values = readFields(data);
 		const makeName = readMakeName(data);
 		if (!validMakeName(makeName)) {
@@ -118,27 +126,50 @@ export const actions: Actions = {
 		requireAdmin(locals.user);
 		const edit = url.searchParams.get('edit');
 		if (edit !== null && !isCameraModelId(edit)) error(404, 'Camera model not found.');
-		const values = readFields(await request.formData());
+		const data = await readCameraModelForm(request);
+		if (!data) return fail(413, { photoError: 'Choose a photo up to 2 MiB.' });
+		const values = readFields(data);
 		const errors = validate(values);
-		if (Object.keys(errors).length) return fail(400, { values, errors });
+		const { error: rejectedPhoto, photo } = await validateCameraModelPhoto(data.get('photo'));
+		const removePhoto = edit !== null && data.get('remove_photo') === 'on';
+		const photoError = rejectedPhoto ?? (photo && removePhoto ? 'Choose either a replacement or removal.' : undefined);
+		if (Object.keys(errors).length || photoError) return fail(400, { values, errors, photoError });
 
 		const parameters = [...modelFields.map((key) => values[key] || null), estimateModelSensor(values)];
+		const photoParameter = `$${parameters.length + 1}::text`;
+		let newPhotoKey: string | null = null;
+		let priorPhotoKey: string | null = null;
 		try {
-			const result = edit
-				? await pool.query(`
+			if (photo) newPhotoKey = await storeCameraModelPhoto(photo);
+			const changePhoto = Boolean(newPhotoKey || removePhoto);
+			const rowCount = await withTransaction(async (client) => {
+				if (edit && changePhoto) {
+					const { rows } = await client.query<{ photo_key: string | null }>(
+						'SELECT photo_key FROM camera_model WHERE id = $1 FOR UPDATE', [edit]
+					);
+					priorPhotoKey = rows[0]?.photo_key ?? null;
+				}
+				const result = edit
+					? await client.query(`
 					UPDATE camera_model cm
-					SET (${savedFields.join(', ')}) = (${modelParameters.join(', ')}), updated_at = NOW()
+					SET (${savedFields.join(', ')}) = (${modelParameters.join(', ')}),
+					    photo_key = CASE WHEN $${parameters.length + 2}::boolean THEN ${photoParameter} ELSE cm.photo_key END,
+					    updated_at = NOW()
 					FROM camera_makes mk
-					WHERE cm.id = $${parameters.length + 1} AND mk.id = $1
-					  AND (mk.is_active OR cm.make_id = mk.id)`, [...parameters, edit])
-				: await pool.query(`
-					INSERT INTO camera_model (${savedFields.join(', ')})
-					SELECT mk.id, ${modelParameters.slice(1).join(', ')}
-					FROM camera_makes mk WHERE mk.id = $1 AND mk.is_active`, parameters);
-			if (!result.rowCount) {
+					WHERE cm.id = $${parameters.length + 3} AND mk.id = $1
+					  AND (mk.is_active OR cm.make_id = mk.id)`, [...parameters, newPhotoKey, changePhoto, edit])
+					: await client.query(`
+					INSERT INTO camera_model (${savedFields.join(', ')}, photo_key)
+					SELECT mk.id, ${modelParameters.slice(1).join(', ')}, ${photoParameter}
+					FROM camera_makes mk WHERE mk.id = $1 AND mk.is_active`, [...parameters, newPhotoKey]);
+				return result.rowCount;
+			});
+			if (!rowCount) {
+				if (newPhotoKey) await deleteCameraModelPhoto(newPhotoKey);
 				return fail(409, { values, message: 'The selected make or camera model is no longer available.' });
 			}
 		} catch (cause) {
+			if (newPhotoKey) await cleanUncommittedCameraModelPhoto(newPhotoKey);
 			if (cause && typeof cause === 'object' && 'code' in cause) {
 				if (cause.code === '23505') return fail(409, { values, errors: { model: 'This make already has a model with that name.' } });
 				if (cause.code === '23503') return fail(409, { values, errors: { make_id: 'This make is no longer available.' } });
@@ -147,6 +178,7 @@ export const actions: Actions = {
 			console.error('Unable to save camera model', cause);
 			return fail(500, { values, message: 'The camera model could not be saved. Try again.' });
 		}
+		if (priorPhotoKey) await deleteCameraModelPhoto(priorPhotoKey);
 		const query = catalogQuery(url.searchParams, true);
 		query.set('saved', edit ? 'updated' : 'created');
 		redirect(303, catalogHref('/admin/camera-management', query));
