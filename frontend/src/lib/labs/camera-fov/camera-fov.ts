@@ -6,7 +6,6 @@ export type CameraFovInput = {
 	tiltDownDeg: number;
 	hFovDeg: number;
 	vFovDeg: number;
-	previewLimitM: number;
 };
 
 const corners = [
@@ -22,8 +21,7 @@ type GroundVertex = { corner: FovCorner; eastM: number; northM: number };
 export type CameraFovResult =
 	| { status: 'ok'; vertices: [GroundVertex, GroundVertex, GroundVertex, GroundVertex] }
 	| { status: 'invalid-input' }
-	| { status: 'horizon'; corner: FovCorner }
-	| { status: 'beyond-preview-limit'; corner: FovCorner };
+	| { status: 'horizon'; corner: FovCorner };
 
 const ground = new Plane(new Vector3(0, 0, 1), 0);
 const radians = Math.PI / 180;
@@ -53,9 +51,9 @@ export function cameraRays({ bearingDeg, tiltDownDeg, hFovDeg, vFovDeg }: Camera
 }
 
 export function calculateGroundFootprint(input: CameraFovInput): CameraFovResult {
-	const { heightM, bearingDeg, tiltDownDeg, hFovDeg, vFovDeg, previewLimitM } = input;
-	if (![heightM, bearingDeg, tiltDownDeg, hFovDeg, vFovDeg, previewLimitM].every(Number.isFinite)
-		|| heightM <= 0 || previewLimitM <= 0 || tiltDownDeg < 0 || tiltDownDeg > 90
+	const { heightM, bearingDeg, tiltDownDeg, hFovDeg, vFovDeg } = input;
+	if (![heightM, bearingDeg, tiltDownDeg, hFovDeg, vFovDeg].every(Number.isFinite)
+		|| heightM <= 0 || tiltDownDeg < 0 || tiltDownDeg > 90
 		|| hFovDeg <= 0 || hFovDeg >= 180 || vFovDeg <= 0 || vFovDeg >= 180) {
 		return { status: 'invalid-input' };
 	}
@@ -69,10 +67,6 @@ export function calculateGroundFootprint(input: CameraFovInput): CameraFovResult
 		// Nearly horizontal rays have an unstable or unusable ground intersection.
 		if (ray.direction.z >= -1e-9 || !ray.intersectPlane(ground, hit)) {
 			return { status: 'horizon', corner: id };
-		}
-		const distance = Math.hypot(hit.x, hit.y);
-		if (!Number.isFinite(distance) || distance > previewLimitM) {
-			return { status: 'beyond-preview-limit', corner: id };
 		}
 		vertices.push({ corner: id, eastM: hit.x, northM: hit.y });
 	}

@@ -5,7 +5,7 @@ import { groundGridStep, hasValidInputs, projectFov, sampleSettings } from './ge
 import { anglesAtFocalLength, hasUsableLens, type Lens } from '#lib/cameras/optics.ts';
 import { sampleLens } from './sample-lens.ts';
 
-const example = { heightM: 4, bearingDeg: 0, tiltDownDeg: 30, hFovDeg: 60, vFovDeg: 40, previewLimitM: 100 };
+const example = { heightM: 4, bearingDeg: 0, tiltDownDeg: 30, hFovDeg: 60, vFovDeg: 40 };
 
 function nearEqual(actual: number, expected: number, tolerance = 1e-9) {
 	assert.ok(Math.abs(actual - expected) < tolerance, `Expected ${actual} to be within ${tolerance} of ${expected}`);
@@ -55,95 +55,73 @@ test('suppresses the entire footprint at, above or very close to the horizon', (
 	}
 });
 
-test('checks horizontal distance to each corner against the radial preview limit', () => {
-	// Each Cartesian component fits inside a 2.5 m square offset, but the corner exceeds the radius.
-	assert.deepEqual(calculateGroundFootprint({ ...example, tiltDownDeg: 90, previewLimitM: 2.5 }), {
-		status: 'beyond-preview-limit', corner: 'topLeft'
-	});
-	assert.equal(calculateGroundFootprint({ ...example, tiltDownDeg: 90, previewLimitM: 3 }).status, 'ok');
-});
-
 test('reports invalid camera settings without vertices', () => {
 	for (const override of [
 		{ heightM: 0 }, { heightM: Infinity }, { bearingDeg: NaN }, { tiltDownDeg: -1 }, { tiltDownDeg: 91 },
-		{ hFovDeg: 0 }, { hFovDeg: 180 }, { vFovDeg: -1 }, { vFovDeg: 180 }, { previewLimitM: 0 }
+		{ hFovDeg: 0 }, { hFovDeg: 180 }, { vFovDeg: -1 }, { vFovDeg: 180 }
 	]) {
 		assert.deepEqual(calculateGroundFootprint({ ...example, ...override }), { status: 'invalid-input' });
 	}
 });
 
-test('derives the tilt from the ground target and keeps the near and far coverage distances', () => {
-	const preview = projectFov({ ...sampleSettings, height: 5, targetDistance: 5, verticalFov: 30, direction: 0 });
-	assert.ok(preview);
-	const { near, aim, far, plan, profile, optics } = preview;
-	assert.ok(near !== null && far !== null);
-	nearEqual(optics.tiltDownDeg, 45);
-	nearEqual(near, 5 / Math.sqrt(3));
-	assert.equal(aim, 5);
-	nearEqual(far, 5 * Math.sqrt(3));
-	assert.deepEqual(plan.aimEnd, { x: 0, y: 5 });
-	assert.deepEqual(profile.aimEnd, { x: 5, y: 0 });
-	assert.ok(profile.groundSegment);
-	nearEqual(profile.groundSegment[0].x, near);
-	nearEqual(profile.groundSegment[1].x, far);
+test('targets the far midpoint and derives distinct near and optical axis hits', () => {
+	const result = projectFov({ ...sampleSettings, height: 5, targetDistance: 5, verticalFov: 30, direction: 0 });
+	assert.ok(result);
+	nearEqual(result.optics.tiltDownDeg, 60);
+	nearEqual(result.aim, 5 / Math.sqrt(3));
+	nearEqual(result.near, 5 / Math.tan(75 * Math.PI / 180));
+	const [tl, tr, br, bl] = result.footprint.vertices;
+	nearEqual(tl.northM, 5);
+	nearEqual(tr.northM, 5);
+	nearEqual(br.northM, result.near);
+	nearEqual(bl.northM, result.near);
+	nearEqual(result.farWidth, tr.eastM - tl.eastM);
+	nearEqual(result.nearWidth, br.eastM - bl.eastM);
+	const vertices = result.footprint.vertices;
+	const twiceArea = vertices.reduce((sum, p, i) => {
+		const q = vertices[(i + 1) % 4];
+		return sum + p.eastM * q.northM - p.northM * q.eastM;
+	}, 0);
+	nearEqual(result.area, Math.abs(twiceArea) / 2);
 });
 
-test('updates tilt with height and distance and supports a target directly under the mount', () => {
-	const farther = projectFov({ ...sampleSettings, height: 5, targetDistance: 10, direction: 90 });
-	const taller = projectFov({ ...sampleSettings, height: 10, targetDistance: 10 });
-	const straightDown = projectFov({ ...sampleSettings, targetDistance: 0 });
-	assert.ok(farther && taller && straightDown);
-	nearEqual(farther.optics.tiltDownDeg, 26.565051177, 1e-8);
-	nearEqual(farther.plan.aimEnd.x, 10);
-	nearEqual(farther.plan.aimEnd.y, 0);
-	nearEqual(taller.optics.tiltDownDeg, 45);
-	assert.equal(straightDown.optics.tiltDownDeg, 90);
-	assert.equal(straightDown.footprint.status, 'ok');
-	assert.deepEqual(straightDown.profile.aimEnd, { x: 0, y: 0 });
-});
-
-test('keeps the plot bounds fixed through lens zoom even when rays extend behind the camera', () => {
-	const settings = { ...sampleSettings, targetDistance: 0.14, horizontalFov: 32 };
-	const wide = projectFov({ ...settings, verticalFov: 150 });
-	const narrow = projectFov({ ...settings, verticalFov: 18 });
-	assert.equal(wide?.footprint.status, 'ok');
-	assert.equal(narrow?.footprint.status, 'ok');
-	assert.deepEqual(wide.plan.bounds, narrow.plan.bounds);
-	assert.deepEqual(wide.profile.bounds, narrow.profile.bounds);
-	assert.notDeepEqual(wide.plan.region, narrow.plan.region);
-	assert.ok(wide.profile.groundSegment && wide.profile.groundSegment[0].x >= wide.profile.bounds.left);
-});
-
-test('selects the 3D grid spacing from the preview limit', () => {
-	assert.equal(groundGridStep(0.1), 0.01);
-	assert.equal(groundGridStep(sampleSettings.previewLimit), 5);
-	assert.equal(groundGridStep(100), 10);
-	assert.equal(groundGridStep(250), 50);
-});
-
-test('keeps the camera marker and clears the coverage in both views after a failed projection', () => {
-	const baseline = projectFov(sampleSettings);
-	assert.ok(baseline);
-	assert.equal(baseline.plan.region.length, 4);
-	assert.ok(baseline.profile.groundSegment);
-	for (const override of [{ targetDistance: 50 }, { previewLimit: 1 }]) {
-		const preview = projectFov({ ...sampleSettings, ...override });
-		assert.ok(preview);
-		assert.deepEqual(preview.plan.region, []);
-		assert.deepEqual(preview.plan.camera, { x: 0, y: 0 });
-		assert.equal(preview.profile.groundSegment, undefined);
-		assert.ok(preview.profile.region.length > 0);
+test('zoom changes tilt and width while keeping the far edge fixed', () => {
+	const wide = projectFov(sampleSettings);
+	assert.ok(wide);
+	for (const focal of [6, 12]) {
+		const angles = anglesAtFocalLength(sampleLens, focal);
+		assert.ok(angles);
+		const result = projectFov({ ...sampleSettings, ...angles, direction: 90 });
+		assert.ok(result);
+		assert.ok(result.optics.tiltDownDeg < wide.optics.tiltDownDeg);
+		assert.ok(result.farWidth < wide.farWidth);
+		const [a, b] = result.footprint.vertices;
+		nearEqual((a.eastM + b.eastM) / 2, sampleSettings.targetDistance);
+		nearEqual((a.northM + b.northM) / 2, 0);
 	}
 });
 
-test('keeps the target distance when the plotted optical axis is clipped by the preview limit', () => {
-	const preview = projectFov({ ...sampleSettings, height: 4, targetDistance: 50, direction: 0 });
-	assert.ok(preview);
-	assert.equal(preview.footprint.status, 'horizon');
-	assert.equal(preview.aim, 50);
-	assert.deepEqual(preview.plan.aimEnd, { x: 0, y: 35 });
-	assert.equal(preview.profile.aimEnd.x, 35);
-	nearEqual(preview.profile.aimEnd.y, 1.2);
+test('rejects unreachable targets and permits the straight-down boundary', () => {
+	const settings = { ...sampleSettings, verticalFov: 90, targetDistance: 4 };
+	assert.equal(projectFov({ ...settings, targetDistance: 3.99 }), null);
+	const result = projectFov(settings);
+	assert.ok(result);
+	nearEqual(result.optics.tiltDownDeg, 90);
+	nearEqual(result.aim, 0);
+	nearEqual(result.near, -4);
+});
+
+test('auto grid contains the full footprint at any bearing beyond the old limit', () => {
+	const baseline = projectFov({ ...sampleSettings, targetDistance: 1000 });
+	assert.ok(baseline);
+	assert.ok(baseline.reach > 1000);
+	assert.ok(groundGridStep(baseline.reach) * 10 >= baseline.reach);
+	for (let direction = 0; direction <= 360; direction++) {
+		const rotated = projectFov({ ...sampleSettings, targetDistance: 1000, direction });
+		assert.ok(rotated);
+		nearEqual(rotated.reach, baseline.reach);
+		nearEqual(rotated.area, baseline.area, 1e-6);
+	}
 });
 
 test('rejects blank, non-finite and out-of-range inputs', () => {
@@ -152,7 +130,7 @@ test('rejects blank, non-finite and out-of-range inputs', () => {
 	assert.ok(!hasValidInputs({ ...sampleSettings, horizontalFov: 180 }));
 	assert.ok(!hasValidInputs({ ...sampleSettings, verticalFov: Infinity }));
 	assert.ok(!hasValidInputs({ ...sampleSettings, targetDistance: undefined }));
-	for (const targetDistance of [-1, NaN, Infinity]) {
+	for (const targetDistance of [0, -1, NaN, Infinity]) {
 		assert.ok(!hasValidInputs({ ...sampleSettings, targetDistance }));
 		assert.equal(projectFov({ ...sampleSettings, targetDistance }), null);
 	}

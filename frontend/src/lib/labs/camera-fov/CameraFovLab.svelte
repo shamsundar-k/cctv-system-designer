@@ -1,10 +1,9 @@
 <script lang="ts">
-	import FovPlot from './FovPlot.svelte';
 	import FovScene from './FovScene.svelte';
 	import type { FovCorner } from './camera-fov';
 	import { anglesAtFocalLength, type Lens } from '#lib/cameras/optics.ts';
 	import { sampleLens } from './sample-lens';
-	import { hasValidInputs, isValidInput, limits, projectFov, sampleSettings, type FovInputs } from './geometry';
+	import { hasValidInputs, isValidInput, limits, minimumTarget, projectFov, sampleSettings, type FovInputs } from './geometry';
 
 	const optics = [
 		{ key: 'horizontalFov', label: 'Horizontal FOV (°)' },
@@ -12,7 +11,7 @@
 	] as const;
 	const installation: { key: keyof FovInputs; label: string; help?: string }[] = [
 		{ key: 'height', label: 'Installation height (m)' },
-		{ key: 'targetDistance', label: 'Target distance (m)', help: 'Horizontal distance to the centre of the view on level ground.' },
+		{ key: 'targetDistance', label: 'Target distance (m)', help: 'Horizontal distance from the mount to the centre of the far ground edge. Zoom keeps this distance fixed.' },
 		{ key: 'direction', label: 'Bearing (°)', help: 'Clockwise from north (+Y). 90° points east (+X).' }
 	];
 	const cornerLabels: Record<FovCorner, string> = {
@@ -26,14 +25,14 @@
 	let inputs: FovInputs = $state({ ...sampleSettings });
 	let lensId = $state(sampleLens.id);
 	let focalLength = $state(sampleLens.minFocal);
-	let view = $state<'3d' | '2d'>('3d');
 	const lens: Lens | undefined = $derived(lensId === sampleLens.id ? sampleLens : lenses.find(({ id }) => id === lensId));
 	const angles = $derived(lens ? anglesAtFocalLength(lens, focalLength) : null);
 	const settings = $derived({ ...inputs, ...angles });
 	const preview = $derived((!lens || angles) && hasValidInputs(settings, angles !== null) ? projectFov(settings) : null);
 	const metres = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 	const opticsNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
-	const viewButton = 'min-h-9 rounded-md px-3 text-sm font-semibold hover:bg-ui-interactive-hover aria-pressed:bg-ui-selected-bg aria-pressed:text-ui-text-primary';
+	const minimum = $derived(hasValidInputs(settings, angles !== null) ? minimumTarget(settings.height, settings.verticalFov) : null);
+	const minimumFormat = new Intl.NumberFormat('en', { maximumFractionDigits: 3, roundingMode: 'ceil' });
 
 	function selectLens(id: string) {
 		lensId = id;
@@ -44,11 +43,6 @@
 	function resetSample() {
 		inputs = { ...sampleSettings };
 		selectLens(sampleLens.id);
-	}
-
-	function formatHit(distance: number | null) {
-		if (distance === null) return 'No ground hit';
-		return `${metres.format(distance)} m`;
 	}
 
 	function formatCoordinate(offset: number) {
@@ -75,7 +69,7 @@
 		/>
 		{#if invalid}
 			<p id="fov-{key}-error" class="text-xs text-ui-error">
-				{max === undefined ? `Enter a distance of ${min} m or more.` : `Enter a value from ${min} to ${max}.`}
+				{max === undefined ? `Enter a distance greater than zero.` : `Enter a value from ${min} to ${max}.`}
 			</p>
 		{:else if help}
 			<p id="fov-{key}-help" class="text-xs text-ui-text-secondary">{help}</p>
@@ -139,7 +133,7 @@
 							{#if lens.minFocal === lens.maxFocal}
 								Fixed focal length. The preview uses the catalog FOV angles.
 							{:else}
-								Horizontal and vertical angles are estimated separately from the listed wide and tele values.
+								Zoom endpoints use the listed angles. Intermediate angles are estimates.
 							{/if}
 						</p>
 					</div>
@@ -168,111 +162,65 @@
 					</p>
 				{/if}
 			</fieldset>
-			<div class="border-t border-ui-border-subtle pt-3">
-				{@render field('previewLimit', 'Preview limit (m)', 'Maximum horizontal distance from the camera to any footprint corner.')}
-			</div>
 		</div>
 	</section>
 
 	<section class="min-w-0" aria-labelledby="fov-preview">
-		<div class="mb-3 flex flex-wrap items-start justify-between gap-3">
-			<div>
-				<h2 id="fov-preview" class="text-lg font-bold">Coverage preview</h2>
-				<p class="text-sm text-ui-text-secondary">Approximate pinhole projection over level ground with no obstructions.</p>
-			</div>
-			<div class="flex gap-1 rounded-lg border border-ui-border-default bg-ui-bg-elevated p-1" role="group" aria-label="Coverage view">
-				<button type="button" class={viewButton} aria-pressed={view === '3d'} onclick={() => view = '3d'}>3D view</button>
-				<button type="button" class={viewButton} aria-pressed={view === '2d'} onclick={() => view = '2d'}>2D plots</button>
-			</div>
-		</div>
-
-		<div role="status" class="empty:hidden">
-			{#if !preview}
-				<p class="mb-3 rounded-md border border-ui-border-default bg-ui-bg-elevated px-4 py-3 text-sm">Enter valid values to display the preview.</p>
-			{:else if preview.footprint.status === 'horizon'}
-				<p class="mb-3 rounded-md bg-ui-warning-bg px-4 py-3 text-sm">The {cornerLabels[preview.footprint.corner].toLowerCase()} ray is near or above the horizon. Reduce the target distance to show the footprint.</p>
-			{:else if preview.footprint.status === 'beyond-preview-limit'}
-				<p class="mb-3 rounded-md bg-ui-warning-bg px-4 py-3 text-sm">The {cornerLabels[preview.footprint.corner].toLowerCase()} corner exceeds the {inputs.previewLimit} m preview limit. Increase the limit or reduce the target distance.</p>
-			{/if}
-		</div>
-
-		{#if preview?.footprint.status === 'ok'}
-			<dl class="summary mb-3 grid overflow-hidden rounded-lg border border-ui-border-default bg-ui-bg-elevated">
-				<div class="px-4 py-3">
-					<dt class="text-xs font-semibold text-ui-text-secondary">Near ground edge</dt>
-					<dd class="mt-1 font-bold tabular-nums">{formatHit(preview.near)}</dd>
-				</div>
-				<div class="px-4 py-3">
-					<dt class="text-xs font-semibold text-ui-text-secondary">Target distance</dt>
-					<dd class="mt-1 font-bold tabular-nums">{formatHit(preview.aim)}</dd>
-				</div>
-				<div class="px-4 py-3">
-					<dt class="text-xs font-semibold text-ui-text-secondary">Far ground edge</dt>
-					<dd class="mt-1 font-bold tabular-nums">{formatHit(preview.far)}</dd>
-				</div>
-			</dl>
-		{/if}
-
-		{#if view === '3d'}
-			<FovScene model={preview} onShowPlots={() => view = '2d'} />
-		{:else if preview}
-			<div class="plots grid gap-3">
-				<FovPlot
-					plot={preview.plan}
-					view="plan"
-					description={`The camera is at the origin with a bearing of ${inputs.direction} degrees clockwise from north. ${preview.footprint.status === 'ok' ? 'The shaded ground footprint joins the four projected image corners.' : 'The ground footprint is hidden.'}`}
-				/>
-				<FovPlot
-					plot={preview.profile}
-					view="profile"
-					description={`The vertical field of view of a camera ${inputs.height} metres above the ground, aimed at a ground target ${metres.format(preview.aim)} metres away.`}
-				/>
-			</div>
-		{/if}
-
+		<h2 id="fov-preview" class="text-lg font-bold">Coverage preview</h2>
+		<p class="mb-3 text-sm text-ui-text-secondary">Estimated coverage on level ground without obstructions.</p>
 		{#if preview}
-			<ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-ui-text-secondary" aria-label="Plot legend">
-				<li class="flex items-center gap-2"><span class="size-2.5 rounded-full border-2 border-ui-warning" aria-hidden="true"></span> Camera</li>
-				<li class="flex items-center gap-2"><span class="w-4 border-t-2 border-dashed border-ui-warning" aria-hidden="true"></span> Optical axis</li>
-				<li class="flex items-center gap-2"><span class="h-2.5 w-4 rounded-xs border border-ui-selected-border bg-ui-selected-bg" aria-hidden="true"></span> Field of view</li>
-			</ul>
-			{#if preview.footprint.status === 'ok'}
-				<p class="mt-2 text-xs text-ui-text-secondary">Near, target, and far distances are measured along the viewing direction. Negative distances are behind the camera.</p>
-				<details class="mt-3 rounded-lg border border-ui-border-default bg-ui-bg-elevated">
-					<summary class="cursor-pointer rounded-lg px-4 py-3 text-sm font-semibold">Ground corner coordinates</summary>
-					<table aria-label="Cartesian ground offsets from the camera" class="w-full border-collapse text-sm tabular-nums">
-						<caption class="px-4 pb-3 text-left text-xs text-ui-text-secondary">Camera ground position (0, 0). X is east and Y is north.</caption>
-						<thead class="text-ui-text-secondary">
+			<FovScene model={preview} />
+			<div class="mt-3 overflow-hidden rounded-lg border border-ui-border-default bg-ui-bg-elevated">
+				<table class="w-full table-fixed border-collapse text-sm tabular-nums">
+					<caption class="px-4 py-3 text-left font-bold">Ground coverage</caption>
+					<tbody>
+						{#each [
+							['Target distance (far edge)', metres.format(preview.far) + ' m'],
+							['Near edge', metres.format(Math.abs(preview.near)) + (preview.near < -0.005 ? ' m behind mount' : ' m')],
+							['Optical axis ground distance', metres.format(preview.aim) + ' m'],
+							['Downward tilt', metres.format(preview.optics.tiltDownDeg) + '°'],
+							['Horizontal / vertical FOV', opticsNumber.format(preview.optics.hFovDeg) + '° / ' + opticsNumber.format(preview.optics.vFovDeg) + '°'],
+							['Near edge width', metres.format(preview.nearWidth) + ' m'],
+							['Far edge width', metres.format(preview.farWidth) + ' m'],
+							['Farthest corner from mount', metres.format(preview.reach) + ' m'],
+							['Ground area', metres.format(preview.area) + ' m²']
+						] as row (row[0])}
 							<tr class="border-t border-ui-border-subtle">
-								<th scope="col" class="px-4 py-2 text-left">Image corner</th>
-								<th scope="col" class="px-4 py-2 text-right">(x, y) in metres</th>
+								<th scope="row" class="px-4 py-2 text-left font-normal text-ui-text-secondary">{row[0]}</th>
+								<td class="px-4 py-2 text-right font-semibold wrap-anywhere">{row[1]}</td>
 							</tr>
-						</thead>
-						<tbody>
-							{#each preview.footprint.vertices as vertex (vertex.corner)}
-								<tr class="border-t border-ui-border-subtle">
-									<th scope="row" class="px-4 py-2 text-left font-normal">{cornerLabels[vertex.corner]}</th>
-									<td class="px-4 py-2 text-right">({formatCoordinate(vertex.eastM)}, {formatCoordinate(vertex.northM)})</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</details>
-			{/if}
+						{/each}
+					</tbody>
+					<tbody>
+						<tr class="border-t border-ui-border-default">
+							<th colspan="2" class="px-4 py-3 text-left">Corner offsets from mount (east, north) in metres</th>
+						</tr>
+						{#each preview.footprint.vertices as vertex (vertex.corner)}
+							<tr class="border-t border-ui-border-subtle">
+								<th scope="row" class="px-4 py-2 text-left font-normal text-ui-text-secondary">{cornerLabels[vertex.corner]}</th>
+								<td class="px-4 py-2 text-right wrap-anywhere">({formatCoordinate(vertex.eastM)}, {formatCoordinate(vertex.northM)})</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{:else}
+			<p role="status" class="rounded-md border border-ui-border-default bg-ui-bg-elevated px-4 py-3 text-sm">
+				{#if lens && !angles}
+					Lens data is unavailable for this setting. Choose another focal length or enter manual angles.
+				{:else if minimum === null}
+					Enter valid values to calculate coverage.
+				{:else if settings.targetDistance !== undefined && settings.targetDistance < minimum}
+					This target would require a tilt beyond 90°. Set the target distance to at least {minimumFormat.format(minimum)} m, lower the camera or narrow the vertical field of view.
+				{:else}
+					The upper rays are too close to the horizon for a reliable projection. Reduce the target distance.
+				{/if}
+			</p>
 		{/if}
 	</section>
 </div>
 
 <style>
-	.summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-	.summary > div + div { border-inline-start: 1px solid var(--color-border-subtle); }
-	@media (max-width: 450px) {
-		.summary > div { padding-inline: .625rem; }
-		.summary dd { font-size: .875rem; overflow-wrap: anywhere; }
-	}
-	@media (min-width: 700px) {
-		.plots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	}
 	@media (width < 1000px) {
 		.optics, .installation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		.direction { grid-column: 1 / -1; }

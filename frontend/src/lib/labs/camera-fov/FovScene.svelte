@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { createFovScene, FovSceneModel } from './fov-scene';
-	import { groundGridStep } from './geometry';
+	import type { createFovScene } from './fov-scene';
+	import { groundGridStep, type Coverage } from './geometry';
 
-	let { model, onShowPlots }: { model: FovSceneModel | null; onShowPlots: () => void } = $props();
+	let { model }: { model: Coverage } = $props();
 	let canvas: HTMLCanvasElement;
 	let viewer = $state.raw<ReturnType<typeof createFovScene>>();
 	let status = $state<'loading' | 'ready' | 'unavailable' | 'lost'>('loading');
 	let ready = $derived(status === 'ready');
-	const gridStep = $derived(model ? groundGridStep(model.optics.previewLimitM) : null);
+	const gridStep = $derived(groundGridStep(model.reach));
 	const guideId = $props.id();
 	const controlsClass = 'min-h-9 rounded-md border border-ui-border-default px-2.5 text-xs font-semibold hover:bg-ui-interactive-hover disabled:bg-ui-disabled-bg disabled:text-ui-disabled-text';
 
@@ -61,7 +61,15 @@
 	}
 </script>
 
-<section class="min-w-0 overflow-hidden rounded-lg border border-ui-border-default bg-ui-bg-surface" aria-label="Three-dimensional field of view">
+{#if status === 'unavailable' || status === 'lost'}
+	<p role="status" class="rounded-lg border border-ui-border-default bg-ui-bg-elevated p-4 text-sm">
+		{status === 'lost'
+			? 'The browser lost its WebGL 2 connection. The 3D view will return when the connection is restored.'
+			: 'The 3D view is unavailable because this browser could not start WebGL 2. Check browser support and hardware acceleration.'}
+		Coverage calculations are still available below.
+	</p>
+{/if}
+<section hidden={status === 'unavailable' || status === 'lost'} class="min-w-0 overflow-hidden rounded-lg border border-ui-border-default bg-ui-bg-surface" aria-label="Three-dimensional field of view">
 	<div class="flex flex-wrap items-center justify-between gap-2 border-b border-ui-border-subtle px-3 py-2.5">
 		<div class="flex flex-wrap gap-1.5" role="group" aria-label="3D viewpoint">
 			<button type="button" class={controlsClass} disabled={!ready} onclick={() => viewer?.setView('orbit')}>Reset view</button>
@@ -79,12 +87,7 @@
 		{#if !ready}
 			<div class="absolute inset-0 grid place-items-center p-5 text-center">
 				<div class="rounded-lg border border-ui-border-default bg-ui-bg-elevated px-5 py-4">
-					<p role="status" class="text-sm text-ui-text-secondary">
-						{status === 'loading' ? 'Loading the 3D view…' : status === 'lost' ? 'The browser lost the 3D graphics connection.' : 'The 3D view requires WebGL 2.'}
-					</p>
-					{#if status !== 'loading'}
-						<button type="button" class={`mt-3 ${controlsClass}`} onclick={onShowPlots}>Open 2D plots</button>
-					{/if}
+					<p role="status" class="text-sm text-ui-text-secondary">Loading the 3D view…</p>
 				</div>
 			</div>
 		{/if}
@@ -92,10 +95,8 @@
 	<div id={guideId} class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ui-border-subtle px-3 py-2.5 text-xs text-ui-text-secondary">
 		<span>Drag or use arrow keys to orbit. Use the zoom buttons or pinch.</span>
 		<span>+X east · +Y north · +Z up</span>
-		{#if ready && gridStep !== null}<span>{gridStep} m per grid cell</span>{/if}
-		{#if model && model.footprint.status !== 'ok'}
-			<span>The 3D frustum stops above the ground while the footprint is unavailable.</span>
-		{/if}
+		<span>{gridStep} m per grid cell</span>
+		<span>Dashed line · Optical axis</span>
 	</div>
 </section>
 

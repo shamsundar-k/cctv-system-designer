@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1480" viewBox="0 0 1120 1480" font-family="Segoe UI, Arial, sans-serif" fill="#163735">
+<title>Camera FOV Lab — from lens angles to ground coverage</title>
+<desc>Manual or lens angles and installation settings determine the camera rays. Each corner must hit flat ground within the preview radius. The side view separately calculates near and far distances.</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+<path d="M0 0L8 4L0 8Z" fill="#527772"/>
+</marker>
+</defs>
+<rect width="1120" height="1480" fill="#f5f8f6"/>
+<text x="44" y="43" font-size="16" font-weight="700" fill="#006c59" text-anchor="start">CCTV SYSTEM DESIGNER    /    CAMERA FOV LAB</text>
+<text x="42" y="99" font-size="40" font-weight="700" fill="#163735" text-anchor="start">How the camera’s field of view reaches the ground</text>
+<text x="44" y="135" font-size="16" font-weight="700" fill="#006c59" text-anchor="start">01   CHOOSE ONE ANGLE SOURCE</text>
+<rect x="44" y="154" width="338" height="186" rx="14" fill="white" stroke="#c3d7d1"/>
+<text x="66" y="186" font-size="21" font-weight="700" fill="#006c59" text-anchor="start">Manual angles</text>
+<text x="66" y="216" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Enter horizontal FOV (H)</text>
+<text x="66" y="241" font-size="18" font-weight="400" fill="#163735" text-anchor="start">and vertical FOV (V) in degrees.</text>
+<text x="66" y="266" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Each must be between</text>
+<text x="66" y="291" font-size="18" font-weight="400" fill="#163735" text-anchor="start">0.001° and 179.999°.</text>
+<rect x="412" y="154" width="664" height="186" rx="14" fill="white" stroke="#c3d7d1"/>
+<text x="434" y="186" font-size="21" font-weight="700" fill="#006c59" text-anchor="start">Camera model or sample lens</text>
+<text x="434" y="216" font-size="18" font-weight="400" fill="#163735" text-anchor="start">For each axis, use the calibrated angle at a fixed focal length,</text>
+<text x="434" y="241" font-size="18" font-weight="400" fill="#163735" text-anchor="start">at a zoom endpoint or when both endpoint angles match.</text>
+<text x="434" y="266" font-size="18" font-weight="400" fill="#163735" text-anchor="start">For intermediate zoom, derive each endpoint size S = 2f tan(angle / 2).</text>
+<text x="434" y="291" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Interpolate S linearly by focal length f in mm, then calculate</text>
+<text x="434" y="316" font-size="18" font-weight="400" fill="#163735" text-anchor="start">the angle as 2 atan(S / (2f)). Repeat for H and V.</text>
+<path d="M213 340V365H480V389" stroke="#527772" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M744 340V365H639V389" stroke="#527772" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<rect x="44" y="390" width="681" height="112" rx="14" fill="#e1f4ec" stroke="#c3d7d1"/>
+<text x="66" y="422" font-size="21" font-weight="700" fill="#006c59" text-anchor="start">02   Are the angles and installation settings valid?</text>
+<text x="66" y="452" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Check lens data and focal range when using a model.</text>
+<text x="66" y="477" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Height 0.1–100 m  •  Target ≥ 0 m  •  Bearing 0–360°  •  Limit 0.1–250 m</text>
+<path d="M725 446H801" stroke="#527772" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<text x="749" y="435" font-size="16" font-weight="700" fill="#a64415" text-anchor="start">No</text>
+<rect x="802" y="390" width="274" height="112" rx="14" fill="#fff0e5" stroke="#c3d7d1"/>
+<text x="824" y="422" font-size="21" font-weight="700" fill="#a64415" text-anchor="start">Pause the preview</text>
+<text x="824" y="452" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Correct the inputs</text>
+<text x="824" y="477" font-size="18" font-weight="400" fill="#163735" text-anchor="start">to recalculate.</text>
+<path d="M382 502V548" stroke="#527772" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<text x="395" y="531" font-size="16" font-weight="700" fill="#006c59" text-anchor="start">Yes</text>
+<rect x="44" y="549" width="1032" height="104" rx="14" fill="white" stroke="#c3d7d1"/>
+<text x="66" y="581" font-size="21" font-weight="700" fill="#006c59" text-anchor="start">03   Aim the camera</text>
+<text x="66" y="611" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Downward tilt T = atan2(height h, horizontal target distance). A zero distance points straight down.</text>
+<text x="66" y="636" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Bearing turns the view clockwise from north. The local axes are east (x), north (y) and up (z).</text>
+<path d="M560 653V670H288V689" stroke="#527772" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M560 670H827V689" stroke="#527772" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<rect x="44" y="690" width="488" height="170" rx="14" fill="white" stroke="#c3d7d1"/>
+<text x="66" y="722" font-size="21" font-weight="700" fill="#006c59" text-anchor="start">04A   Side view along the centreline</text>
+<text x="66" y="752" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Near edge angle = T + V / 2</text>
+<text x="66" y="777" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Far edge angle = T − V / 2</text>
+<text x="66" y="802" font-size="18" font-weight="400" fill="#163735" text-anchor="start">For each positive angle, distance = h / tan(angle).</text>
+<text x="66" y="827" font-size="18" font-weight="400" fill="#163735" text-anchor="start">At 90° the hit is directly below the camera.</text>
+<text x="66" y="852" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Above 90° it falls behind the mount.</text>
+<rect x="564" y="690" width="512" height="170" rx="14" fill="white" stroke="#c3d7d1"/>
+<text x="586" y="722" font-size="21" font-weight="700" fill="#006c59" text-anchor="start">04B   Plan view from four corner rays</text>
+<text x="586" y="752" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Use bearing and tilt to define forward, right and up.</text>
+<text x="586" y="777" font-size="18" font-weight="400" fill="#163735" text-anchor="start">For each of the four sign combinations, form</text>
+<text x="586" y="802" font-size="18" font-weight="400" fill="#163735" text-anchor="start">d = normalize(forward ± right × tan(H / 2)</text>
+<text x="586" y="827" font-size="18" font-weight="400" fill="#163735" text-anchor="start">       ± up × tan(V / 2)).</text>
+<text x="586" y="852" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Start each ray at the camera position (0, 0, h).</text>
+<path d="M288 860V897" stroke="#527772" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<path d="M820 860V897" stroke="#527772" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<rect x="44" y="898" width="488" height="114" rx="14" fill="#e1f4ec" stroke="#c3d7d1"/>
+<text x="66" y="930" font-size="21" font-weight="700" fill="#006c59" text-anchor="start">Report near, aim and far distances</text>
+<text x="66" y="960" font-size="18" font-weight="400" fill="#163735" text-anchor="start">An angle ≤ 0° gives no ground hit. The aim</text>
+<text x="66" y="985" font-size="18" font-weight="400" fill="#163735" text-anchor="start">distance is the entered target distance.</text>
+<text x="66" y="1010" font-size="18" font-weight="400" fill="#163735" text-anchor="start">The display clips the side view to its bounds.</text>
+<rect x="564" y="898" width="512" height="114" rx="14" fill="white" stroke="#c3d7d1"/>
+<text x="586" y="930" font-size="21" font-weight="700" fill="#006c59" text-anchor="start">Does each ray hit the ground in range?</text>
+<text x="586" y="960" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Intersect z = 0 at t = −h / d.z. The hit is (t d.x, t d.y).</text>
+<text x="586" y="985" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Check each hit’s distance √(x² + y²) from the mount</text>
+<text x="586" y="1010" font-size="18" font-weight="400" fill="#163735" text-anchor="start">against the preview limit. Stop at the first failure.</text>
+<path d="M820 1012V1055" stroke="#527772" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<text x="833" y="1040" font-size="16" font-weight="700" fill="#006c59" text-anchor="start">Yes</text>
+<path d="M650 1012V1034H288V1055" stroke="#527772" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<text x="465" y="1028" font-size="16" font-weight="700" fill="#a64415" text-anchor="start">No</text>
+<rect x="44" y="1056" width="488" height="116" rx="14" fill="#fff0e5" stroke="#c3d7d1"/>
+<text x="66" y="1088" font-size="21" font-weight="700" fill="#a64415" text-anchor="start">Hide the ground polygon</text>
+<text x="66" y="1118" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Horizon if d.z ≥ −10⁻⁹ or the ray misses the plane.</text>
+<text x="66" y="1143" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Beyond limit if the distance is nonfinite or too large.</text>
+<text x="66" y="1168" font-size="18" font-weight="400" fill="#163735" text-anchor="start">The lab identifies the corner that failed.</text>
+<rect x="564" y="1056" width="512" height="116" rx="14" fill="#e1f4ec" stroke="#c3d7d1"/>
+<text x="586" y="1088" font-size="21" font-weight="700" fill="#006c59" text-anchor="start">Join the four ground hits</text>
+<text x="586" y="1118" font-size="18" font-weight="400" fill="#163735" text-anchor="start">Trace top left → top right → bottom right → bottom left.</text>
+<text x="586" y="1143" font-size="18" font-weight="400" fill="#163735" text-anchor="start">The resulting polygon shows the footprint in local</text>
+<text x="586" y="1168" font-size="18" font-weight="400" fill="#163735" text-anchor="start">east and north metres.</text>
+<rect x="44" y="1200" width="1032" height="242" rx="14" fill="#163735" stroke="#163735"/>
+<text x="68" y="1235" font-size="18" font-weight="700" fill="#9fe9ce" text-anchor="start">RESET SAMPLE    /    2.8 mm    •    H 100°    •    V 55°    •    Bearing 25°    •    Limit 35 m</text>
+<text x="68" y="1272" font-size="20" font-weight="700" fill="white" text-anchor="start">Side view</text>
+<path d="M90 1370L90 1298L455 1370L122 1370L90 1298" stroke="#90e9ce" stroke-width="2" fill="#256257" />
+<path d="M90 1298L180 1370" stroke="#ffc596" stroke-width="2" fill="none" />
+<path d="M70 1370H497" stroke="white" stroke-width="2" fill="none" />
+<text x="198" y="1309" font-size="16" font-weight="700" fill="white" text-anchor="start">Tilt 38.66°</text>
+<text x="59" y="1346" font-size="15" font-weight="400" fill="white" text-anchor="start">4 m</text>
+<circle cx="122" cy="1370" r="4" fill="#ffc596"/>
+<text x="122" y="1396" font-size="16" font-weight="600" fill="white" text-anchor="middle">1.77 m near</text>
+<circle cx="180" cy="1370" r="4" fill="#ffc596"/>
+<text x="180" y="1420" font-size="16" font-weight="600" fill="white" text-anchor="middle">5 m aim</text>
+<circle cx="455" cy="1370" r="4" fill="#ffc596"/>
+<text x="455" y="1396" font-size="16" font-weight="600" fill="white" text-anchor="middle">20.28 m far</text>
+<text x="565" y="1272" font-size="20" font-weight="700" fill="white" text-anchor="start">Why the full footprint fits</text>
+<text x="565" y="1305" font-size="18" font-weight="400" fill="white" text-anchor="start">The far edge meets the centreline at 20.28 m.</text>
+<text x="565" y="1331" font-size="18" font-weight="400" fill="white" text-anchor="start">Its corners extend sideways, putting each 29.81 m</text>
+<text x="565" y="1357" font-size="18" font-weight="400" fill="white" text-anchor="start">from the mount. Both fit inside the 35 m radius.</text>
+<text x="565" y="1383" font-size="18" font-weight="400" fill="white" text-anchor="start">A 25 m limit would hide the polygon even though</text>
+<text x="565" y="1409" font-size="18" font-weight="400" fill="white" text-anchor="start">the far centreline hit would still be in range.</text>
+<text x="44" y="1469" font-size="16" font-weight="400" fill="#006c59" text-anchor="start">Flat-ground preview only. The calculation does not account for terrain, walls or other obstructions.</text>
+</svg>

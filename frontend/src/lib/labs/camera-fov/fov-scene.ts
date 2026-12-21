@@ -5,10 +5,9 @@ import {
 	SpriteMaterial, Vector3, WebGLRenderer
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { cameraRays, type CameraFovInput, type CameraFovResult } from './camera-fov';
-import { groundGridStep, sampleSettings } from './geometry';
+import { cameraRays } from './camera-fov';
+import { groundGridStep, type Coverage } from './geometry';
 
-export type FovSceneModel = { optics: CameraFovInput; footprint: CameraFovResult };
 export type View = 'orbit' | 'top' | 'side';
 const upright = new Vector3(0, 0, 1);
 const orbitDirection = new Vector3(1, -0.95, 0.85);
@@ -105,7 +104,7 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 	const right = new Vector3(1, 0, 0);
 	let frameRadius = 12;
 	let gridStep = 0;
-	let framed = false;
+	let preset: View | null = 'orbit';
 	let frame: number | undefined;
 	let width = 0;
 	let height = 0;
@@ -137,18 +136,15 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 	}
 
 	function setView(view: View) {
+		preset = view;
 		if (view === 'orbit') {
-			if (!modelBounds.isEmpty()) {
-				modelBounds.getCenter(controls.target);
-				frameRadius = Math.max(0.15, modelBounds.getSize(new Vector3()).length() / 2);
-			}
 			positionView(orbitDirection, fitDistance());
 			return;
 		}
 
 		const direction = view === 'top' ? new Vector3(0, -0.001, 1)
 			: right.clone().addScaledVector(upright, 0.07);
-		positionView(direction, controls.getDistance());
+		positionView(direction, fitDistance());
 	}
 
 	function setGrid(step: number) {
@@ -167,33 +163,15 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 		for (const label of [east, north]) label.sprite.scale.set(step * 0.62, step * 0.31, 1);
 	}
 
-	function setModel(model: FovSceneModel | null) {
-		subject.visible = model !== null;
-		if (!model) {
-			requestRender();
-			return;
-		}
-
-		const { optics, footprint: coverage } = model;
-		const { heightM, previewLimitM } = optics;
-		setGrid(groundGridStep(previewLimitM));
+	function setModel(model: Coverage) {
+		const { optics, footprint: coverage, reach } = model;
+		const { heightM } = optics;
+		setGrid(groundGridStep(reach));
 		const rays = cameraRays(optics);
 		const origin = new Vector3(0, 0, heightM);
-		let corners: Vector3[];
-		let aimDistance: number;
-		if (coverage.status === 'ok') {
-			corners = coverage.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0));
-			aimDistance = heightM / -rays.forward.z;
-			setPoints(footprint.geometry, corners);
-		} else {
-			// Use a plane normal to the optical axis, before any corner can hit the ground.
-			aimDistance = Math.min(...rays.corners.map(({ direction }) => {
-				const groundDistance = direction.z < 0 ? heightM / -direction.z : Infinity;
-				return direction.dot(rays.forward) * Math.min(previewLimitM * 0.7, groundDistance * 0.85);
-			}));
-			corners = rays.corners.map(({ direction }) => origin.clone().addScaledVector(direction, aimDistance / direction.dot(rays.forward)));
-		}
-		footprint.visible = coverage.status === 'ok';
+		const corners = coverage.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0));
+		const aimDistance = heightM / -rays.forward.z;
+		setPoints(footprint.geometry, corners);
 		setPoints(faces.geometry, [origin, ...corners]);
 		setPoints(edges.geometry, [origin, ...corners]);
 		setPoints(aim.geometry, [origin, origin.clone().addScaledVector(rays.forward, aimDistance)]);
@@ -210,12 +188,11 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 		aim.material.dashSize = gridStep * 0.2;
 		aim.material.gapSize = gridStep * 0.13;
 
-		// Keep the current frame while optics change. The latest bounds are used by Reset view.
-		if (!framed) {
-			framed = true;
-			setView('orbit');
-		}
-		requestRender();
+		const direction = camera.position.clone().sub(controls.target);
+		modelBounds.getCenter(controls.target);
+		frameRadius = Math.max(0.15, modelBounds.getSize(new Vector3()).length() / 2);
+		if (preset) setView(preset);
+		else positionView(direction, fitDistance());
 	}
 
 	function resize() {
@@ -223,7 +200,7 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 		const nextHeight = canvas.clientHeight;
 		const nextRatio = Math.min(window.devicePixelRatio || 1, 2);
 		if (nextWidth < 1 || nextHeight < 1 || (width === nextWidth && height === nextHeight && pixelRatio === nextRatio)) return;
-		const zoom = framed ? controls.getDistance() / fitDistance() : 1;
+		const zoom = controls.getDistance() / fitDistance();
 		width = nextWidth;
 		height = nextHeight;
 		pixelRatio = nextRatio;
@@ -260,12 +237,13 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 	}
 
 	function rotateView(horizontal: number, vertical: number) {
+		preset = null;
 		controls.rotateLeft(horizontal);
 		controls.rotateUp(vertical);
 		requestRender();
 	}
 
-	setGrid(groundGridStep(sampleSettings.previewLimit));
+	controls.addEventListener('start', () => { preset = null; });
 	controls.addEventListener('change', requestRender);
 	const dimensions = new ResizeObserver(resize);
 	dimensions.observe(canvas);
