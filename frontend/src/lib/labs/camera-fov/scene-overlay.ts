@@ -76,7 +76,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: PerspectiveCa
 		}
 	}
 
-	if (layers.dimensions) {
+	if (layers.dimensions && model.groundVisible) {
 		const [tl, tr, br, bl] = model.footprint.vertices.map((v) =>
 			project(new Vector3(v.eastM, v.northM, 0)));
 		const centre = along((model.near + model.far) / 2);

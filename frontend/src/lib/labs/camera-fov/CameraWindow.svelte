@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { cameraDistanceMarks } from './camera-view';
-	import { readPlacement, windowBounds, type Placement, type WindowMode } from './camera-window';
+	import { fitCameraImage, previewFrameAspect, readPlacement, windowBounds, type Placement, type WindowMode } from './camera-window';
 	import type { Coverage } from './geometry';
 	import type { SubjectBounds } from './subject-bounds';
 
@@ -20,10 +20,11 @@
 	let showCrosshair = $state(false);
 	const expanded = $derived(mode !== 'collapsed');
 	const maximized = $derived(mode === 'maximized');
-	const box = $derived(windowBounds(placement, mode, width, height, ratio));
+	const box = $derived(windowBounds(placement, mode, width, height));
+	const image = $derived(fitCameraImage(box, ratio));
 	const control = 'grid size-9 shrink-0 place-items-center rounded-md hover:bg-ui-interactive-hover';
 	const overlayControl = 'grid size-8 shrink-0 place-items-center rounded-md hover:bg-ui-interactive-hover aria-pressed:bg-ui-interactive-hover aria-pressed:text-ui-primary disabled:opacity-50';
-	const distanceMarks = $derived(showDistances && model && expanded ? cameraDistanceMarks(model, box.imageWidth / ratio) : []);
+	const distanceMarks = $derived(showDistances && model && expanded ? cameraDistanceMarks(model, image.height) : []);
 	const distanceFormat = new Intl.NumberFormat('en', { maximumSignificantDigits: 4 });
 	type Action = 'move' | 'left' | 'right';
 	let drag: { pointer: number; x: number; y: number; box: typeof box; action: Action } | undefined;
@@ -46,14 +47,14 @@
 		if (maximized) return;
 		const { left, top, width: original } = start;
 		if (action === 'move') {
-			const next = windowBounds({ left: left + dx, top: top + dy, width: original }, mode, width, height, ratio);
+			const next = windowBounds({ left: left + dx, top: top + dy, width: original }, mode, width, height);
 			placement = { left: next.left, top: next.top, width: original };
 			return;
 		}
 		const fromLeft = action === 'left';
-		const delta = Math.abs(dx) >= Math.abs(dy) ? (fromLeft ? -dx : dx) : dy * ratio;
+		const delta = Math.abs(dx) >= Math.abs(dy) ? (fromLeft ? -dx : dx) : dy * previewFrameAspect;
 		const available = fromLeft ? left + original + 8 : width - left + 8;
-		const next = windowBounds({ width: original + delta }, mode, available, height - top + 8, ratio);
+		const next = windowBounds({ width: original + delta }, mode, available, height - top + 8);
 		placement = { left: fromLeft ? left + original - next.width : left, top, width: next.width };
 	}
 
@@ -88,7 +89,7 @@
 </script>
 
 {#if visible}
-	<section aria-label="Camera view" class="camera-view absolute z-10 flex flex-col overflow-hidden rounded-lg border border-ui-border-default bg-ui-bg-elevated shadow-md"
+	<section aria-label="Camera view" class="camera-view absolute z-10 flex flex-col overflow-hidden rounded-lg border border-ui-text-secondary bg-ui-bg-elevated shadow-md ring-1 ring-ui-text-secondary"
 		style:left={box.left + 'px'} style:top={box.top + 'px'} style:width={box.width + 'px'} style:height={box.height + 'px'}>
 		<div class="flex h-[44px] shrink-0 items-center px-1">
 			<button type="button" aria-expanded={expanded} aria-controls={id} title="Click to collapse or expand. Drag or use arrow keys to move."
@@ -131,7 +132,7 @@
 			{#if expanded}
 				<div class="relative grid h-full place-items-center">
 					{#if ready && model}
-						<div class="relative overflow-hidden" style:aspect-ratio={ratio} style:width={box.imageWidth + 'px'}>
+						<div class="preview-image relative overflow-hidden" style:width={image.width + 'px'} style:height={image.height + 'px'}>
 							<canvas bind:this={preview} class="absolute inset-0 h-full w-full" aria-label="Simulated image from the installed camera"></canvas>
 							{#if subjectBounds}
 								<div role="img" aria-label="Selected person outline" class="subject-bounds pointer-events-none absolute"
@@ -177,6 +178,13 @@
 {/if}
 
 <style>
+	.preview-image::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		box-shadow: inset 0 0 0 1px var(--color-text-secondary);
+	}
 	.subject-bounds {
 		outline: 1px solid var(--color-selected-border);
 		box-shadow: 0 0 0 2px var(--color-bg-elevated);

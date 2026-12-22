@@ -11,7 +11,8 @@
 	] as const;
 	const installation: { key: keyof FovInputs; label: string; help?: string }[] = [
 		{ key: 'height', label: 'Installation height (m)' },
-		{ key: 'targetDistance', label: 'Target distance (m)', help: 'Horizontal distance from the mount to the centre of the far ground edge. Zoom keeps this distance fixed.' },
+		{ key: 'targetDistance', label: 'Target distance (m)', help: 'Horizontal distance from the mount to the target.' },
+		{ key: 'targetHeight', label: 'Target height (m)', help: 'Height at the top centre of the camera image. Set 0 to aim at the ground.' },
 		{ key: 'direction', label: 'Bearing (°)', help: 'Clockwise from north (+Y). 90° points east (+X).' }
 	];
 
@@ -35,7 +36,7 @@
 		const reference = { ...inputs, ...wide };
 		return hasValidInputs(reference, !!wide) ? framingCoverage(reference) : null;
 	});
-	const zones = $derived(preview && showDori && recordingWidth !== null && validThresholds(thresholds)
+	const zones = $derived(preview?.groundVisible && showDori && recordingWidth !== null && validThresholds(thresholds)
 		? doriZones(preview, recordingWidth, thresholds) : []);
 	const highlightedDori = $derived(hoveredDori ?? focusedDori);
 	$effect(() => {
@@ -45,7 +46,7 @@
 	const pixelInput = 'w-full min-w-0 rounded-md border border-ui-border-default bg-ui-bg-surface px-2.5 py-2 text-sm tabular-nums';
 	const metres = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 	const opticsNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
-	const minimum = $derived(hasValidInputs(settings, angles !== null) ? minimumTarget(settings.height, settings.verticalFov) : null);
+	const minimum = $derived(hasValidInputs(settings, angles !== null) ? minimumTarget(settings.height, settings.verticalFov, settings.targetHeight) : null);
 	const minimumFormat = new Intl.NumberFormat('en', { maximumFractionDigits: 3, roundingMode: 'ceil' });
 
 	function selectLens(id: string) {
@@ -84,7 +85,7 @@
 		/>
 		{#if invalid}
 			<p id="fov-{key}-error" class="text-xs text-ui-error">
-				{max === undefined ? `Enter a distance greater than zero.` : `Enter a value from ${min} to ${max}.`}
+				{key === 'targetHeight' ? 'Enter a height of zero or more.' : max === undefined ? 'Enter a distance greater than zero.' : `Enter a value from ${min} to ${max}.`}
 			</p>
 		{:else if help}
 			<p id="fov-{key}-help" class="text-xs text-ui-text-secondary">{help}</p>
@@ -212,11 +213,11 @@
 		class="mt-3 overflow-x-auto rounded-lg border border-ui-border-default bg-ui-border-subtle">
 	<dl class="metrics flex gap-px tabular-nums">
 		{#each [
-			['Near distance', metres.format(Math.abs(preview.near)) + (preview.near < -0.005 ? ' m behind mount' : ' m')],
-			['Far distance', metres.format(preview.far) + ' m'],
-			['Near width', metres.format(preview.nearWidth) + ' m'],
-			['Far width', metres.format(preview.farWidth) + ' m'],
-			['Camera tilt', metres.format(preview.optics.tiltDownDeg) + '° down']
+			['Near distance', preview.groundVisible ? metres.format(Math.abs(preview.near)) + (preview.near < -0.005 ? ' m behind mount' : ' m') : '—'],
+			[preview.target.heightM > 0 ? 'Planning limit' : 'Far distance', metres.format(preview.far) + ' m'],
+			['Near width', preview.groundVisible ? metres.format(preview.nearWidth) + ' m' : '—'],
+			[preview.target.heightM > 0 ? 'Width at limit' : 'Far width', preview.groundVisible ? metres.format(preview.farWidth) + ' m' : '—'],
+			['Camera tilt', metres.format(Math.abs(preview.optics.tiltDownDeg)) + (preview.optics.tiltDownDeg < 0 ? '° up' : '° down')]
 		] as row (row[0])}
 			<div class="bg-ui-bg-elevated px-2 py-2">
 				<dt class="text-xs text-ui-text-secondary">{row[0]}</dt>
@@ -259,7 +260,7 @@
 		{:else if settings.targetDistance !== undefined && settings.targetDistance < minimum}
 			This target would require a tilt beyond 90°. Set the target distance to at least {minimumFormat.format(minimum)} m, lower the camera or narrow the vertical field of view.
 		{:else}
-			The upper rays are too close to the horizon for a reliable projection. Reduce the target distance.
+			Check the camera angles and target position.
 		{/if}
 	</p>
 {/if}

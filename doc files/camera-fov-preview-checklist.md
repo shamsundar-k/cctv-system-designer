@@ -6,7 +6,7 @@ Scope is limited to `/admin/lab/camera-fov`. The 3D scene remains the primary wo
 
 Implement one numbered item unless a group is requested, verify the result and show it for review. Pause for feedback. Check the box only after acceptance, then move to the next item.
 
-Steps 01–06, 08–17, 19, 20, 22, 24–28 and 31–33 are approved. Steps 07, 18, 21, 23, 29, 30 and 34 were removed.
+Steps 01–06, 08–17, 19, 20, 22, 24–28, 31–33 and 36 are approved. Steps 07, 18, 21, 23, 29, 30, 34 and 35 were removed.
 
 ## A. Workspace
 
@@ -49,8 +49,7 @@ Steps 01–06, 08–17, 19, 20, 22, 24–28 and 31–33 are approved. Steps 07, 
 - [x] **31. Report local pixel density.** Hover over or tap a ground point inside the 3D footprint. Confirm that Measure distance shows pixels per metre from the camera model’s recording width and shows distance alone outside coverage.
 - [x] **32. Show configurable DORI zones.** Verify the colour bands in the 3D ground footprint and the estimated distances in the existing single-row readings strip.
 - [x] **33. Show the near blind area.** Check that the dashed 3D ground strip joins the mount line to the near edge of the footprint and disappears when the camera covers the ground at the mount.
-- [ ] **35. Aim at a selected point.** Centre the specified position and height in the image.
-- [ ] **36. Fit a standing person.** Verify head and feet fit or explain why the selected optics cannot fit them.
+- [x] **36. Frame a target height at a distance.** Let the user enter target distance and height. Aim automatically so the top centre ray passes through that height. A target height of 0 m keeps the ground-target behaviour. Show the ray continuing past the target as a dotted guide without zooming out to fit it, and show sky in the 2D preview when the framing includes it.
 
 ## Future ideas for separate review
 

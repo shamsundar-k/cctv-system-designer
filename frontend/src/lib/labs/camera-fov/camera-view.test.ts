@@ -72,3 +72,23 @@ test('ground markers align with the installed camera and stay separated on small
 	}
 	assert.deepEqual(cameraDistanceMarks(model, 20), []);
 });
+
+test('the target height maps to the top centre while ground coverage stops at the planning limit', () => {
+	const camera = new PerspectiveCamera();
+	for (const targetHeight of [0, 1.7, 4, 8]) {
+		const model = projectFov({ ...sampleSettings, targetHeight, direction: 55 });
+		assert.ok(model);
+		configureCameraView(camera, model.optics, model.reach);
+		const { eastM, northM, heightM } = model.target;
+		const projected = new Vector3(eastM, northM, heightM).project(camera);
+		assert.ok(Math.abs(projected.x) < 1e-9);
+		assert.ok(Math.abs(projected.y - 1) < 1e-9);
+		assert.equal(model.far, sampleSettings.targetDistance);
+		if (targetHeight < sampleSettings.height) {
+			assert.equal(model.topGroundDistance, sampleSettings.height * model.far / (sampleSettings.height - targetHeight));
+		} else assert.equal(model.topGroundDistance, null);
+	}
+	const sky = projectFov({ ...sampleSettings, targetHeight: 20, targetDistance: 1 });
+	assert.ok(sky && !sky.groundVisible);
+	assert.deepEqual(cameraDistanceMarks(sky, 300), []);
+});

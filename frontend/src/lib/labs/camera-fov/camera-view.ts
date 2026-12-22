@@ -24,7 +24,7 @@ export function configureCameraView(camera: PerspectiveCamera, optics: CameraFov
 export function cameraDistanceMarks(model: Coverage, imageHeight: number) {
 	const margin = 12;
 	const minGap = 23;
-	if (imageHeight < 2 * margin) return [];
+	if (!model.groundVisible || imageHeight < 2 * margin) return [];
 	const first = Math.max(0, model.near);
 	const span = model.far - first;
 	if (span <= 0) return [];

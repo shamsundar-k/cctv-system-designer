@@ -1,5 +1,5 @@
 import {
-	Box3, BufferGeometry, CanvasTexture, CircleGeometry, DoubleSide,
+	Box3, BufferGeometry, CanvasTexture, CircleGeometry, Color, DoubleSide,
 	Float32BufferAttribute, GridHelper, Line, LineBasicMaterial, LineDashedMaterial,
 	LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene,
 	Light, RepeatWrapping, SRGBColorSpace, Vector3, WebGLRenderer
@@ -89,6 +89,11 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 
 	const floor = createFloorTexture();
 	const ground = new Mesh(new PlaneGeometry(20, 20), new MeshBasicMaterial({ map: floor.texture }));
+	const distantGround = new Mesh(new PlaneGeometry(2, 2), new MeshBasicMaterial({ depthWrite: false }));
+	const sky = new Color();
+	distantGround.layers.set(cameraViewLayer);
+	distantGround.renderOrder = -1;
+	distantGround.visible = false;
 	const grid = new GridHelper(20, 20);
 	grid.rotation.x = Math.PI / 2;
 	grid.material.vertexColors = false;
@@ -98,7 +103,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	const editor = createPeopleEditor(canvas, camera, measure, requestRender);
 	scene.add(editor.group);
 	const originMarker = new Mesh(new CircleGeometry(1, 24), new MeshBasicMaterial());
-	scene.add(ground, grid, originMarker);
+	scene.add(ground, distantGround, grid, originMarker);
 
 	const device = createCameraModel();
 	ground.layers.enable(cameraViewLayer);
@@ -138,6 +143,10 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	blindArea.renderOrder = 1;
 	blindEdge.renderOrder = 4;
 	const aim = new Line(shape(2), new LineDashedMaterial({ transparent: true, depthWrite: false }));
+	const targetGuide = new Line(shape(3), new LineBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }));
+	const targetExtension = new Line(shape(2), new LineDashedMaterial({ transparent: true, opacity: 0.72, depthWrite: false }));
+	targetGuide.visible = targetExtension.visible = false;
+	targetGuide.renderOrder = targetExtension.renderOrder = 4;
 	const doriBands = doriLevels.map(() => {
 		const band = new Mesh(shape(4, [0, 1, 2, 0, 2, 3]), new MeshBasicMaterial({
 			transparent: true, opacity: 0.38, side: DoubleSide, depthWrite: false,
@@ -151,7 +160,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	let recordingWidth: number | null = null;
 	footprint.renderOrder = 1;
 	aim.renderOrder = 4;
-	scene.add(device.group, ...frustum, footprint, blindArea, blindEdge, ...doriBands, aim);
+	scene.add(device.group, ...frustum, footprint, blindArea, blindEdge, ...doriBands, aim, targetGuide, targetExtension);
 
 	const modelBounds = new Box3();
 	let frameRadius = 12;
@@ -179,7 +188,9 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		renderer.setViewport(0, 0, w, h);
 		renderer.setScissor(0, 0, w, h);
 		renderer.setScissorTest(true);
+		if (distantGround.visible) scene.background = sky;
 		renderer.render(scene, installed);
+		scene.background = null;
 		renderer.setScissorTest(false);
 		renderer.setViewport(0, 0, width, height);
 		const pixelsX = Math.round(w * pixelRatio);
@@ -237,6 +248,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		const direction = preset === 'orbit' ? orbitDirection : preset === 'top'
 			? new Vector3(0, -0.001, 1) : camera.position.clone().sub(controls.target);
 		modelBounds.setFromPoints([new Vector3(), new Vector3(0, 0, reference.optics.heightM),
+			new Vector3(reference.target.eastM, reference.target.northM, reference.target.heightM),
 			...reference.footprint.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0))
 		]);
 		modelBounds.getCenter(controls.target);
@@ -301,10 +313,23 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		const { heightM } = optics;
 		setGrid(groundGridStep(framing.reach));
 		configureCameraView(installed, optics, gridStep * 10);
+		distantGround.visible = model.target.heightM > 0;
+		if (distantGround.visible) {
+			const radius = Math.max(gridStep * 10, heightM) * 1000;
+			distantGround.scale.setScalar(radius);
+			distantGround.position.z = ground.position.z - 0.02;
+			installed.far = radius * 2;
+			installed.updateProjectionMatrix();
+		}
 		const rays = cameraRays(optics);
 		const origin = new Vector3(0, 0, heightM);
 		const corners = coverage.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0));
-		const aimDistance = heightM / -rays.forward.z;
+		const { eastM, northM, heightM: targetHeight, widthM } = model.target;
+		const target = new Vector3(eastM, northM, targetHeight);
+		const targetVector = target.clone().sub(origin);
+		const targetDepth = targetVector.dot(rays.forward);
+		const targetGround = new Vector3(eastM, northM, 0);
+		footprint.visible = groundEdges.visible = model.groundVisible;
 		setPoints(footprint.geometry, corners);
 		const blindCorners = nearBlindArea(model);
 		blindArea.visible = blindEdge.visible = !!blindCorners;
@@ -319,10 +344,27 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		}
 		// The pole remains the survey origin for every ground point.
 		const lens = device.place(origin, rays, Math.min(heightM * 0.3, gridStep * 0.29));
-		const vertices = [lens, ...corners];
+		const targetLeft = target.clone().addScaledVector(rays.right, -widthM / 2);
+		const targetRight = target.clone().addScaledVector(rays.right, widthM / 2);
+		const bottom = model.groundVisible ? corners.slice(2) : rays.corners.slice(2).map(({ direction }) =>
+			origin.clone().addScaledVector(direction, targetDepth / direction.dot(rays.forward)));
+		const vertices = [lens, targetLeft, targetRight, ...bottom];
 		for (const part of frustum) setPoints(part.geometry, vertices);
+		if (model.groundVisible) setPoints(groundEdges.geometry, [lens, ...corners]);
+		const axisGroundDistance = rays.forward.z < 0 ? heightM / -rays.forward.z : Infinity;
+		const aimDistance = targetHeight > 0 ? Math.min(axisGroundDistance, targetDepth) : axisGroundDistance;
 		setPoints(aim.geometry, [lens, origin.clone().addScaledVector(rays.forward, aimDistance)]);
 		aim.computeLineDistances();
+		targetGuide.visible = targetHeight > 0;
+		targetExtension.visible = targetHeight > 0;
+		if (targetHeight > 0) {
+			setPoints(targetGuide.geometry, [origin, target, targetGround]);
+			const available = model.topGroundDistance === null ? Infinity : (model.topGroundDistance - model.far) / model.far;
+			setPoints(targetExtension.geometry, [target, target.clone().addScaledVector(targetVector, Math.min(0.22, available))]);
+			targetExtension.material.dashSize = gridStep * 0.2;
+			targetExtension.material.gapSize = gridStep * 0.13;
+			targetExtension.computeLineDistances();
+		}
 
 		aim.material.dashSize = gridStep * 0.2;
 		aim.material.gapSize = gridStep * 0.13;
@@ -359,6 +401,8 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		const styles = getComputedStyle(canvas);
 		const color = (token: string) => styles.getPropertyValue(`--color-${token}`).trim();
 		renderer.setClearColor(color('bg-subtle'));
+		sky.set(color('info-bg')).lerp(new Color(color('info')), 0.36);
+		distantGround.material.color.set(color('bg-surface'));
 		floor.paint(color);
 		grid.material.color.set(color('border-default'));
 		originMarker.material.color.set(color('warning'));
@@ -368,6 +412,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		for (const part of [lower, lowerEdges]) part.material.color.set(color('warning'));
 		for (const part of [footprint, groundEdges]) part.material.color.set(color('success'));
 		for (const part of [blindArea, blindEdge]) part.material.color.set(color('error'));
+		for (const part of [targetGuide, targetExtension]) part.material.color.set(color('selected-border'));
 		doriBands.forEach((band, index) => band.material.color.set(color(doriLevels[index].color)));
 		sides.material.color.set(color('text-secondary'));
 		requestRender();
