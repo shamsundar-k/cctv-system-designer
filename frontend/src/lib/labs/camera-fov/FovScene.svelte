@@ -5,10 +5,14 @@
 	import { imageAspect } from './camera-view';
 	import { defaultLayers, layerNames, type Layers } from './layers';
 	import type { createFovScene } from './fov-scene';
-	import type { EditorState } from './people-editor';
+	import type { EditorState, ModelKind } from './people-editor';
+	import type { DoriLevelName, DoriZone } from './dori';
 	import { groundGridStep, type Coverage } from './geometry';
 
-	let { model, framing, panel }: { model: Coverage | null; framing: Coverage | null; panel: Snippet } = $props();
+	let { model, framing, panel, zones, highlightedDori, doriAvailable, showDori = $bindable() }: {
+		model: Coverage | null; framing: Coverage | null; panel: Snippet; zones: DoriZone[];
+		highlightedDori: DoriLevelName | null; doriAvailable: boolean; showDori: boolean;
+	} = $props();
 	let canvas: HTMLCanvasElement;
 	let overlay: HTMLCanvasElement;
 	let preview = $state<HTMLCanvasElement>();
@@ -22,10 +26,13 @@
 	let status = $state<'loading' | 'ready' | 'unavailable' | 'lost'>('loading');
 	let unavailable = $derived(status === 'unavailable' || status === 'lost');
 	let ready = $derived(status === 'ready');
-	let placing = $state<'add' | 'move' | null>(null);
-	let editor = $state.raw<EditorState>({ selection: null, dragging: false, ids: [] });
+	let placing = $state<ModelKind | 'move' | null>(null);
+	let editor = $state.raw<EditorState>({ selection: null, dragging: false, models: [] });
 	const gridStep = $derived(framing && groundGridStep(framing.reach));
 	const guideId = $props.id();
+	const addObjectsId = guideId + '-add-objects';
+	let addObjectsOpen = $state(false);
+	let addObjectsButton: HTMLButtonElement;
 	const controlsClass = 'min-h-9 rounded-md border border-ui-border-default px-2.5 text-xs font-semibold hover:bg-ui-interactive-hover disabled:bg-ui-disabled-bg disabled:text-ui-disabled-text';
 
 	onMount(() => {
@@ -66,6 +73,14 @@
 	});
 
 	$effect(() => {
+		viewer?.setDori(model, zones);
+	});
+
+	$effect(() => {
+		viewer?.highlightDori(highlightedDori);
+	});
+
+	$effect(() => {
 		viewer?.setPreview(preview);
 	});
 
@@ -74,17 +89,31 @@
 		placing = null;
 	}
 
-	function startPlacement(mode: 'add' | 'move') {
+	function startPlacement(mode: ModelKind | 'move') {
 		if (!viewer || !ready || !model) return;
+		addObjectsOpen = false;
 		placing = mode;
 		const done = () => { placing = null; };
 		if (mode === 'move') viewer.editor.move(done);
-		else viewer.editor.place(done);
+		else viewer.editor.place(done, mode);
 		canvas.focus({ preventScroll: true });
+	}
+
+	function dismissAddObjects(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !addObjectsOpen) return;
+		event.preventDefault();
+		addObjectsOpen = false;
+		addObjectsButton.focus();
 	}
 
 	function deleteSelected() {
 		viewer?.editor.deleteSelected();
+		canvas.focus({ preventScroll: true });
+	}
+
+	function clearScene() {
+		viewer?.editor.clearScene();
+		placing = null;
 		canvas.focus({ preventScroll: true });
 	}
 
@@ -137,9 +166,30 @@
 			<button type="button" class={controlsClass} disabled={!ready} onclick={() => viewer?.setView('top')}>Top</button>
 			<button type="button" class={controlsClass} aria-pressed={visible} disabled={!ready}
 				onclick={() => visible = !visible}>Camera view</button>
+			<div class="relative" onfocusout={event => {
+				if (!event.currentTarget.contains(event.relatedTarget as Node | null)) addObjectsOpen = false;
+			}}>
+				<button type="button" bind:this={addObjectsButton} class={controlsClass}
+					disabled={!ready || !model || !!placing || editor.dragging}
+					aria-expanded={addObjectsOpen} aria-controls={addObjectsId}
+					onclick={() => addObjectsOpen = !addObjectsOpen} onkeydown={dismissAddObjects}>
+					Add objects <span aria-hidden="true">▾</span>
+				</button>
+				<div id={addObjectsId} hidden={!addObjectsOpen}
+					class="absolute left-0 top-full z-20 mt-1 min-w-full rounded-md border border-ui-border-default bg-ui-bg-elevated p-1 shadow-md">
+					<button type="button" class="block w-full rounded px-3 py-2 text-left text-xs hover:bg-ui-interactive-hover"
+						onclick={() => startPlacement('person')} onkeydown={dismissAddObjects}>Person</button>
+					<button type="button" class="block w-full rounded px-3 py-2 text-left text-xs hover:bg-ui-interactive-hover"
+						onclick={() => startPlacement('wall')} onkeydown={dismissAddObjects}>Wall</button>
+				</div>
+			</div>
 		</div>
 		{#if placing}
-			<span role="status" class="text-xs">{placing === 'move' ? 'Move person.' : 'Add person.'} Pick ground or use arrows and Enter. Esc cancels.</span>
+			<span role="status" class="text-xs">
+				{placing === 'wall' ? 'Pick two ground points to draw a wall.' : placing === 'move' ? 'Pick a new ground position.' : 'Pick a ground position for the person.'}
+				Use arrows and Enter for keyboard placement.
+			</span>
+			<button type="button" class={controlsClass} onclick={cancelPlacement}>Cancel placement</button>
 		{/if}
 		<div class="flex gap-1.5" role="group" aria-label="3D zoom">
 			<button type="button" class={controlsClass} aria-label="Zoom out" disabled={!ready} onclick={() => viewer?.zoomView(1.25)}>−</button>
@@ -153,14 +203,20 @@
 				{layerNames[key]}
 			</label>
 		{/each}
+		<label class="flex cursor-pointer items-center gap-1.5">
+			<input type="checkbox" class="size-4 accent-ui-selected-border" checked={showDori && doriAvailable}
+				onchange={event => { showDori = event.currentTarget.checked; }} disabled={!ready || !doriAvailable} />
+			Estimated DORI zones
+		</label>
 	</div>
 	<div class="stage relative flex flex-1 flex-col bg-ui-bg-subtle" class:unavailable>
 		<div class="panel flex flex-col gap-2">
 			{@render panel()}
 			{#if !unavailable}
 				<SceneModels {editor} {placing} disabled={!ready || !model}
-					select={id => viewer?.editor.select(id)} add={() => startPlacement('add')}
-					move={() => startPlacement('move')} remove={deleteSelected} cancel={cancelPlacement} />
+					select={id => viewer?.editor.select(id)}
+					resizeWall={(id, dimension, metres) => viewer?.editor.resizeWall(id, dimension, metres)}
+					move={() => startPlacement('move')} remove={deleteSelected} clear={clearScene} />
 			{/if}
 		</div>
 		<div class="viewport relative flex-1" hidden={unavailable} bind:clientWidth={viewportWidth} bind:clientHeight={viewportHeight}>
@@ -181,12 +237,12 @@
 				</div>
 			{/if}
 			<CameraWindow bind:visible bind:preview width={viewportWidth} height={viewportHeight}
-				ratio={model ? imageAspect(model.optics) : 16 / 9} {ready} valid={!!model} empty={!editor.ids.length} />
+				ratio={model ? imageAspect(model.optics) : 16 / 9} {ready} {model} empty={!editor.models.length} />
 		</div>
 	</div>
 	<div hidden={unavailable} id={guideId} class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ui-border-subtle px-3 py-2.5 text-xs text-ui-text-secondary">
 		{#if !placing}
-			<span>Drag ground to orbit. Drag a person to move. P selects, M moves, Delete removes.</span>
+			<span>Drag ground to orbit. Drag a model to move. P selects, M moves, Delete removes.</span>
 			{#if layers.measure}<span>Hover or tap to measure from the mount. Press Esc to clear.</span>{/if}
 		{/if}
 		{#if gridStep}<span>{Number(gridStep.toPrecision(4))} m per grid cell</span>{/if}

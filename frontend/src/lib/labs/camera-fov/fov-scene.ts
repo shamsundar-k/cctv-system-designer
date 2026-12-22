@@ -14,6 +14,7 @@ import { groundGridStep, sameFraming, type Coverage } from './geometry';
 import { groundMeasure } from './ground-measure';
 import { defaultLayers, type Layers } from './layers';
 import { drawOverlay } from './scene-overlay';
+import { doriLevels, hasDoriBand, type DoriLevelName, type DoriZone } from './dori';
 
 export type View = 'orbit' | 'top';
 const upright = new Vector3(0, 0, 1);
@@ -128,9 +129,19 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		new MeshBasicMaterial({ transparent: true, opacity: 0.29, side: DoubleSide, depthWrite: false,
 			polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
 	const aim = new Line(shape(2), new LineDashedMaterial({ transparent: true, depthWrite: false }));
+	const doriBands = doriLevels.map(() => {
+		const band = new Mesh(shape(4, [0, 1, 2, 0, 2, 3]), new MeshBasicMaterial({
+			transparent: true, opacity: 0.38, side: DoubleSide, depthWrite: false,
+			polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+		}));
+		band.renderOrder = 1;
+		band.visible = false;
+		return band;
+	});
+	let highlightedDori: DoriLevelName | null = null;
 	footprint.renderOrder = 1;
 	aim.renderOrder = 4;
-	scene.add(device.group, ...frustum, footprint, aim);
+	scene.add(device.group, ...frustum, footprint, ...doriBands, aim);
 
 	const modelBounds = new Box3();
 	let frameRadius = 12;
@@ -182,7 +193,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 				updateEditor(editor.state());
 				if (current && ink) {
 					drawOverlay(ink, camera, width, height, controls.getAzimuthalAngle(),
-						current, layers, measure.point);
+						current, layers, measure.point, editor.wallStart);
 				}
 			}
 		});
@@ -237,6 +248,34 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		layers = next;
 		aim.visible = next.axis;
 		measure.enable(next.measure);
+		requestRender();
+	}
+
+	function setDori(model: Coverage | null, zones: DoriZone[]) {
+		footprint.material.opacity = zones.length ? 0.09 : 0.29;
+		const corners = model?.footprint.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0));
+		doriBands.forEach((band, index) => {
+			const zone = zones[index];
+			band.visible = false;
+			if (!corners || !zone || !hasDoriBand(zone)) return;
+			const [farLeft, farRight, nearRight, nearLeft] = corners;
+			setPoints(band.geometry, [
+				nearLeft.clone().lerp(farLeft, zone.end),
+				nearRight.clone().lerp(farRight, zone.end),
+				nearRight.clone().lerp(farRight, zone.start),
+				nearLeft.clone().lerp(farLeft, zone.start)
+			]);
+			band.visible = true;
+		});
+		highlightDori(highlightedDori);
+	}
+
+	function highlightDori(level: DoriLevelName | null) {
+		highlightedDori = level;
+		const focus = doriLevels.findIndex((item, index) => item.name === level && doriBands[index].visible);
+		doriBands.forEach((band, index) => {
+			band.material.opacity = focus < 0 ? 0.38 : index === focus ? 0.76 : 0.13;
+		});
 		requestRender();
 	}
 
@@ -301,6 +340,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		for (const part of [upper, upperEdges]) part.material.color.set(color('info'));
 		for (const part of [lower, lowerEdges]) part.material.color.set(color('warning'));
 		for (const part of [footprint, groundEdges]) part.material.color.set(color('success'));
+		doriBands.forEach((band, index) => band.material.color.set(color(doriLevels[index].color)));
 		sides.material.color.set(color('text-secondary'));
 		requestRender();
 	}
@@ -333,7 +373,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	return {
 		editor,
 		movePlacement: measure.move, confirmPlacement: measure.confirm,
-		setModel, setLayers, setView, setPreview, zoomView, rotateView, requestRender,
+		setModel, setLayers, setDori, highlightDori, setView, setPreview, zoomView, rotateView, requestRender,
 		dispose() {
 			dimensions.disconnect();
 			theme.disconnect();

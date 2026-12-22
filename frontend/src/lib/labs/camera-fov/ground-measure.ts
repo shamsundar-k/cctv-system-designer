@@ -35,9 +35,10 @@ export function groundMeasure(canvas: HTMLCanvasElement, camera: PerspectiveCame
 	function confirm() {
 		if (!point || !onPick) return;
 		const accept = onPick;
+		const hit = point;
 		onPick = null;
-		accept(point);
 		clear();
+		accept(hit);
 	}
 
 	canvas.addEventListener('pointerdown', (event) => {

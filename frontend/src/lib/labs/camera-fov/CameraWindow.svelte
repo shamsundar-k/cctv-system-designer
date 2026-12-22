@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { cameraDistanceMarks } from './camera-view';
 	import { readPlacement, windowBounds, type Placement, type WindowMode } from './camera-window';
+	import type { Coverage } from './geometry';
 
-	let { visible = $bindable(), preview = $bindable(), width, height, ratio, ready, valid, empty }: {
+	let { visible = $bindable(), preview = $bindable(), width, height, ratio, ready, model, empty }: {
 		visible: boolean; preview: HTMLCanvasElement | undefined;
-		width: number; height: number; ratio: number; ready: boolean; valid: boolean; empty: boolean;
+		width: number; height: number; ratio: number; ready: boolean; model: Coverage | null; empty: boolean;
 	} = $props();
 
 	const key = 'camera-fov.window.v1';
@@ -12,10 +14,15 @@
 	let placement = $state<Placement>({});
 	let mode = $state<WindowMode>('floating');
 	let loaded = $state(false);
+	let showDistances = $state(false);
+	let showCrosshair = $state(false);
 	const expanded = $derived(mode !== 'collapsed');
 	const maximized = $derived(mode === 'maximized');
 	const box = $derived(windowBounds(placement, mode, width, height, ratio));
 	const control = 'grid size-9 shrink-0 place-items-center rounded-md hover:bg-ui-interactive-hover';
+	const overlayControl = 'grid size-8 shrink-0 place-items-center rounded-md hover:bg-ui-interactive-hover aria-pressed:bg-ui-interactive-hover aria-pressed:text-ui-primary disabled:opacity-50';
+	const distanceMarks = $derived(showDistances && model && expanded ? cameraDistanceMarks(model, box.imageWidth / ratio) : []);
+	const distanceFormat = new Intl.NumberFormat('en', { maximumSignificantDigits: 4 });
 	type Action = 'move' | 'left' | 'right';
 	let drag: { pointer: number; x: number; y: number; box: typeof box; action: Action } | undefined;
 	let moved = false;
@@ -90,9 +97,24 @@
 				<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
 					<path d={expanded ? 'M3 10l5-5 5 5' : 'M3 6l5 5 5-5'} />
 				</svg>
-				Camera view
-				{#if box.width > 330}<span class="ml-auto text-xs font-normal text-ui-text-secondary">Simulated</span>{/if}
+				<span class="truncate">Camera view</span>
+				{#if box.width > 395}<span class="ml-auto text-xs font-normal text-ui-text-secondary">Simulated</span>{/if}
 			</button>
+			{#if expanded}
+				<button type="button" class={overlayControl} aria-label="Ground distance markers" aria-pressed={showDistances}
+					title="Ground distance from the mount" disabled={!ready || !model} onclick={() => showDistances = !showDistances}>
+					<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+						<path d="M5 2.5h8v13H5zM5 6h4m-4 3h3m-3 3h4" />
+					</svg>
+				</button>
+				<button type="button" class={overlayControl} aria-label="Centre crosshair" aria-pressed={showCrosshair}
+					title="Centre crosshair" disabled={!ready || !model} onclick={() => showCrosshair = !showCrosshair}>
+					<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+						<circle cx="9" cy="9" r="4.5" />
+						<path d="M9 1v5m0 6v5M1 9h5m6 0h5" />
+					</svg>
+				</button>
+			{/if}
 			<button type="button" class={control} aria-label={maximized ? 'Restore camera view' : 'Maximize camera view'}
 				title={maximized ? 'Restore' : 'Maximize'} onclick={() => mode = maximized ? 'floating' : 'maximized'}>
 				<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -106,14 +128,27 @@
 		<div id={id} hidden={!expanded} class="flex-1 border-t border-ui-border-subtle bg-ui-bg-subtle">
 			{#if expanded}
 				<div class="relative grid h-full place-items-center">
-					{#if ready && valid}
-						<div class="relative" style:aspect-ratio={ratio} style:width={box.imageWidth + 'px'}>
+					{#if ready && model}
+						<div class="relative overflow-hidden" style:aspect-ratio={ratio} style:width={box.imageWidth + 'px'}>
 							<canvas bind:this={preview} class="absolute inset-0 h-full w-full" aria-label="Simulated image from the installed camera"></canvas>
+							{#if distanceMarks.length}
+								<div class="pointer-events-none absolute inset-0" aria-label="Ground distances from the mount">
+									{#each distanceMarks as mark (mark.distance)}
+										<div class="absolute left-1 flex -translate-y-1/2 items-center gap-1" style:top={mark.top * 100 + '%'}>
+											<span class="rounded-sm bg-ui-bg-elevated px-1 text-xs font-semibold text-ui-text-primary tabular-nums">{distanceFormat.format(mark.distance)} m</span>
+											<span aria-hidden="true" class="h-px w-2 bg-ui-text-primary shadow-[0_0_1px_1px_var(--color-bg-elevated)]"></span>
+										</div>
+									{/each}
+								</div>
+							{/if}
+							{#if showCrosshair}
+								<div class="crosshair pointer-events-none absolute left-1/2 top-1/2" aria-hidden="true"></div>
+							{/if}
 						</div>
 					{/if}
-					{#if !ready || !valid || empty}
+					{#if !ready || !model || (empty && !showCrosshair && !distanceMarks.length)}
 						<p class="absolute inset-0 grid place-items-center px-6 text-center text-xs text-ui-text-secondary">
-							{!valid ? 'Check camera settings.' : !ready ? 'Loading camera view…' : 'Add a person in Scene models to see them here.'}
+							{!model ? 'Check camera settings.' : !ready ? 'Loading camera view…' : 'Use Add objects to place a person or wall.'}
 						</p>
 					{/if}
 					{#if !maximized}
@@ -133,3 +168,15 @@
 		</div>
 	</section>
 {/if}
+
+<style>
+	.crosshair::before, .crosshair::after {
+		content: '';
+		position: absolute;
+		transform: translate(-50%, -50%);
+		background: var(--color-text-primary);
+		box-shadow: 0 0 0 1px var(--color-bg-elevated);
+	}
+	.crosshair::before { width: 17px; height: 1px; }
+	.crosshair::after { width: 1px; height: 17px; }
+</style>

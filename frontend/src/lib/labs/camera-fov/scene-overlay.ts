@@ -8,7 +8,7 @@ const metres = (value: number) => Number(Math.abs(value) < 0.01 ? value.toPrecis
 
 export function drawOverlay(ctx: CanvasRenderingContext2D, camera: PerspectiveCamera,
 	width: number, height: number, azimuth: number, model: Coverage,
-	layers: Layers, hit: Vector3 | null) {
+	layers: Layers, hit: Vector3 | null, wallStart: Vector3 | null) {
 	const styles = getComputedStyle(ctx.canvas);
 	const color = (name: string) => styles.getPropertyValue('--color-' + name).trim();
 	const ink = color('text-primary');
@@ -121,7 +121,20 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: PerspectiveCa
 	}
 
 	// The cursor should never cause the rest of the annotations to reflow.
-	if (hit) drawMeasurement(hit);
+	if (wallStart) {
+		const start = project(wallStart);
+		const end = hit && project(hit);
+		ctx.lineWidth = 2;
+		if (start.visible && end?.visible) {
+			line(start, end, accent);
+			dot(end, 4, accent);
+			if (hit && hit.distanceTo(wallStart) >= 0.1) {
+				const text = metres(hit.distanceTo(wallStart));
+				caption(text, { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - 14, w: ctx.measureText(text).width + 14, h: 20 });
+			}
+		}
+		if (start.visible) dot(start, 4, accent);
+	} else if (hit) drawMeasurement(hit);
 	dot(compass, 27, paper);
 	ctx.save();
 	ctx.translate(compass.x, compass.y);

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import FovScene from './FovScene.svelte';
-	import { anglesAtFocalLength, type Lens } from '#lib/cameras/optics.ts';
-	import { sampleLens } from './sample-lens';
+	import { anglesAtFocalLength } from '#lib/cameras/optics.ts';
+	import { sampleLens, type FovCamera } from './sample-lens';
+	import { doriLevels, doriZones, hasDoriBand, validThresholds, type DoriLevelName } from './dori';
 	import { framingCoverage, hasValidInputs, isValidInput, limits, minimumTarget, projectFov, sampleSettings, type FovInputs } from './geometry';
 
 	const optics = [
@@ -14,12 +15,18 @@
 		{ key: 'direction', label: 'Bearing (°)', help: 'Clockwise from north (+Y). 90° points east (+X).' }
 	];
 
-	let { lenses, catalogUnavailable }: { lenses: Lens[]; catalogUnavailable: boolean } = $props();
+	let { lenses, catalogUnavailable }: { lenses: FovCamera[]; catalogUnavailable: boolean } = $props();
 	let settingsOpen = $state(true);
 	let inputs: FovInputs = $state({ ...sampleSettings });
 	let lensId = $state(sampleLens.id);
 	let focalLength = $state(sampleLens.minFocal);
-	const lens: Lens | undefined = $derived(lensId === sampleLens.id ? sampleLens : lenses.find(({ id }) => id === lensId));
+	let thresholds = $state<(number | undefined)[]>(doriLevels.map(level => level.pixelsPerMetre));
+	let showDori = $state(true);
+	let hoveredDori = $state<DoriLevelName | null>(null);
+	let focusedDori = $state<DoriLevelName | null>(null);
+	const thresholdsValid = $derived(validThresholds(thresholds));
+	const lens = $derived(lensId === sampleLens.id ? sampleLens : lenses.find(({ id }) => id === lensId));
+	const recordingWidth = $derived(lens && positivePixels(lens.resolutionWidth) ? lens.resolutionWidth : null);
 	const angles = $derived(lens ? anglesAtFocalLength(lens, focalLength) : null);
 	const settings = $derived({ ...inputs, ...angles });
 	const preview = $derived((!lens || angles) && hasValidInputs(settings, angles !== null) ? projectFov(settings) : null);
@@ -28,6 +35,14 @@
 		const reference = { ...inputs, ...wide };
 		return hasValidInputs(reference, !!wide) ? framingCoverage(reference) : null;
 	});
+	const zones = $derived(preview && showDori && recordingWidth !== null && validThresholds(thresholds)
+		? doriZones(preview, recordingWidth, thresholds) : []);
+	const highlightedDori = $derived(hoveredDori ?? focusedDori);
+	$effect(() => {
+		if (hoveredDori && !zones.some(zone => zone.level.name === hoveredDori && hasDoriBand(zone))) hoveredDori = null;
+		if (focusedDori && !zones.some(zone => zone.level.name === focusedDori && hasDoriBand(zone))) focusedDori = null;
+	});
+	const pixelInput = 'w-full min-w-0 rounded-md border border-ui-border-default bg-ui-bg-surface px-2.5 py-2 text-sm tabular-nums';
 	const metres = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 	const opticsNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 	const minimum = $derived(hasValidInputs(settings, angles !== null) ? minimumTarget(settings.height, settings.verticalFov) : null);
@@ -42,6 +57,11 @@
 	function resetSample() {
 		inputs = { ...sampleSettings };
 		selectLens(sampleLens.id);
+		thresholds = doriLevels.map(level => level.pixelsPerMetre);
+	}
+
+	function positivePixels(value: number | null): value is number {
+		return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 	}
 </script>
 
@@ -113,6 +133,11 @@
 							</optgroup>
 						{/if}
 					</select>
+					{#if recordingWidth === null}
+						<p class="text-xs text-ui-text-secondary">
+							{lens ? 'This camera model has no recording resolution for DORI estimates.' : 'Select a camera model to show DORI estimates.'}
+						</p>
+					{/if}
 					{#if catalogUnavailable || !lenses.length}
 						<p class="text-xs text-ui-text-secondary">{catalogUnavailable ? 'Camera catalog is temporarily unavailable.' : 'No active models have usable lens specifications.'}</p>
 					{/if}
@@ -160,14 +185,32 @@
 					</div>
 				{/each}
 			</fieldset>
+			<details class="mt-3 rounded-md border border-ui-border-subtle px-2.5 py-2">
+				<summary class="cursor-pointer text-xs font-semibold">DORI thresholds (px/m)</summary>
+				<div class="mt-2 grid grid-cols-2 gap-2">
+					{#each doriLevels as level, index (level.name)}
+						<label class="grid gap-1 text-xs">
+							{level.name}
+							<input type="number" min="0.01" step="any" required class={pixelInput} bind:value={thresholds[index]} />
+						</label>
+					{/each}
+					{#if !thresholdsValid}
+						<p class="col-span-full text-xs text-ui-error">Use positive thresholds in descending order from Identify to Detect.</p>
+					{/if}
+				</div>
+			</details>
 		</div>
 	</section>
 {/snippet}
 
-<FovScene model={preview} framing={framing ?? preview} {panel} />
+<FovScene model={preview} framing={framing ?? preview} {panel} {zones} {highlightedDori}
+	doriAvailable={recordingWidth !== null} bind:showDori />
 
 {#if preview}
-	<dl aria-label="Ground coverage" class="metrics mt-3 grid gap-px overflow-hidden rounded-lg border border-ui-border-default bg-ui-border-subtle tabular-nums">
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the readings on narrow screens.) -->
+	<div role="region" aria-label="Ground coverage and estimated DORI distances" tabindex="0"
+		class="mt-3 overflow-x-auto rounded-lg border border-ui-border-default bg-ui-border-subtle">
+	<dl class="metrics flex gap-px tabular-nums">
 		{#each [
 			['Near distance', metres.format(Math.abs(preview.near)) + (preview.near < -0.005 ? ' m behind mount' : ' m')],
 			['Far distance', metres.format(preview.far) + ' m'],
@@ -175,12 +218,38 @@
 			['Far width', metres.format(preview.farWidth) + ' m'],
 			['Camera tilt', metres.format(preview.optics.tiltDownDeg) + '° down']
 		] as row (row[0])}
-			<div class="bg-ui-bg-elevated px-3 py-2">
+			<div class="bg-ui-bg-elevated px-2 py-2">
 				<dt class="text-xs text-ui-text-secondary">{row[0]}</dt>
 				<dd class="text-sm font-bold wrap-anywhere">{row[1]}</dd>
 			</div>
 		{/each}
+		{#each [...zones].reverse() as zone (zone.level.name)}
+			{@const name = zone.level.name}
+			{@const hasBand = hasDoriBand(zone)}
+			{@const distance = zone.distance === null ? '—' : metres.format(Math.abs(zone.distance)) + (zone.distance < -0.005 ? ' m behind mount' : ' m')}
+			<div class={`relative px-2 py-2 ${highlightedDori === name ? 'bg-ui-bg-subtle' : 'bg-ui-bg-elevated'}`}>
+				<dt class="text-xs text-ui-text-secondary">
+					<button type="button" disabled={!hasBand}
+						class="flex items-center gap-1 after:absolute after:inset-0 enabled:cursor-pointer focus-visible:underline"
+						aria-label={`Highlight ${name} zone, ${distance}, ${zone.threshold} pixels per metre`}
+						title={hasBand ? `${zone.threshold} px/m. Highlight ${name.toLowerCase()} zone` :
+							zone.distance === null ? `${zone.threshold} px/m is outside the ground footprint` : 'Included in a higher-density zone'}
+						onpointerenter={event => {
+							if (hasBand && event.pointerType !== 'touch') hoveredDori = name;
+						}}
+						onpointerleave={() => { if (hoveredDori === name) hoveredDori = null; }}
+						onfocus={() => { focusedDori = name; }}
+						onblur={() => { if (focusedDori === name) focusedDori = null; }}
+						onclick={event => event.currentTarget.focus({ preventScroll: true })}>
+						<span aria-hidden="true" class="size-2 shrink-0 rounded-sm" style:background={`var(--color-${zone.level.color})`}></span>
+						{name}
+					</button>
+				</dt>
+				<dd class="text-sm font-bold">{distance}</dd>
+			</div>
+		{/each}
 	</dl>
+	</div>
 {:else}
 	<p role="status" class="rounded-md border border-ui-border-default bg-ui-bg-elevated px-4 py-3 text-sm">
 		{#if lens && !angles}
@@ -196,11 +265,7 @@
 {/if}
 
 <style>
-	.metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-	@media (width < 700px) {
-		.metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-		.metrics > :last-child { grid-column: 1 / -1; }
-	}
+	.metrics > div { flex: 1 0 auto; white-space: nowrap; }
 	@media (min-width: 420px) {
 		.optics, .installation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		.direction { grid-column: 1 / -1; }

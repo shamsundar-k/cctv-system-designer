@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { configureCameraView } from './camera-view.ts';
+import { cameraDistanceMarks, configureCameraView } from './camera-view.ts';
 import { createPersonModel } from './reference-people.ts';
 import { projectFov, sampleSettings, minimumTarget } from './geometry.ts';
 
@@ -52,4 +52,23 @@ test('a person on the right edge straddles the image boundary and zoom changes f
 	assert.ok(project(-0.1) < 1 && project(0.1) > 1);
 	configureCameraView(camera, { ...model.optics, hFovDeg: 60 }, model.reach);
 	assert.ok(project(-0.1) > 1);
+});
+
+test('ground markers align with the installed camera and stay separated on smaller previews', () => {
+	const model = projectFov({ ...sampleSettings, direction: 90 });
+	assert.ok(model);
+	const camera = new PerspectiveCamera();
+	configureCameraView(camera, model.optics, model.reach);
+	for (const height of [100, 300]) {
+		const marks = cameraDistanceMarks(model, height);
+		assert.ok(marks.length > 0);
+		for (const [index, mark] of marks.entries()) {
+			assert.ok(mark.distance >= model.near && mark.distance <= model.far);
+			const point = new Vector3(mark.distance, 0, 0).project(camera);
+			assert.ok(Math.abs(point.y - (1 - 2 * mark.top)) < 1e-9);
+			assert.ok(mark.top * height >= 12 && mark.top * height <= height - 12);
+			if (index) assert.ok((marks[index - 1].top - mark.top) * height >= 23);
+		}
+	}
+	assert.deepEqual(cameraDistanceMarks(model, 20), []);
 });
