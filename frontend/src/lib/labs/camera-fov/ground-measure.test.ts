@@ -50,3 +50,38 @@ test('a tap leaves a marker while dragging, cancelling and disposing do not', ()
 	send('pointermove', 160);
 	assert.equal(measure.point, null);
 });
+
+test('one ground pick accepts a single tap with measurement off and ignores drags and misses', () => {
+	const { measure, send } = fixture();
+	const hits: number[] = [];
+	measure.enable(false);
+	measure.pick((hit) => hits.push(Math.round(hit.x)));
+	send('pointerdown', 160, 'mouse', 1);
+	send('pointermove', 140, 'mouse', 1);
+	send('pointerup', 160);
+	send('pointerdown', 205);
+	send('pointerup', 205);
+	assert.deepEqual(hits, []);
+	for (const x of [160, 130]) {
+		send('pointerdown', x, 'touch', 1);
+		send('pointerup', x, 'touch');
+	}
+	assert.deepEqual(hits, [5]);
+	assert.equal(measure.point, null);
+	measure.dispose();
+});
+
+test('keyboard picks can be cancelled or confirmed at the cursor', () => {
+	const { measure } = fixture();
+	const hits: number[] = [];
+	measure.pick(() => assert.fail('cancelled placement'));
+	measure.move(0.1, 0);
+	measure.pick(null);
+	measure.confirm();
+	measure.pick((hit) => hits.push(Math.round(hit.x)));
+	measure.move(0.1, 0);
+	measure.move(0.2, 0);
+	measure.confirm();
+	assert.deepEqual(hits, [3]);
+	measure.dispose();
+});

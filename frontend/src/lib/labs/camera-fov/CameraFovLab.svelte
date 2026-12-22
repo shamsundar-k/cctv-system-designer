@@ -1,6 +1,5 @@
 <script lang="ts">
 	import FovScene from './FovScene.svelte';
-	import type { FovCorner } from './camera-fov';
 	import { anglesAtFocalLength, type Lens } from '#lib/cameras/optics.ts';
 	import { sampleLens } from './sample-lens';
 	import { framingCoverage, hasValidInputs, isValidInput, limits, minimumTarget, projectFov, sampleSettings, type FovInputs } from './geometry';
@@ -14,14 +13,9 @@
 		{ key: 'targetDistance', label: 'Target distance (m)', help: 'Horizontal distance from the mount to the centre of the far ground edge. Zoom keeps this distance fixed.' },
 		{ key: 'direction', label: 'Bearing (°)', help: 'Clockwise from north (+Y). 90° points east (+X).' }
 	];
-	const cornerLabels: Record<FovCorner, string> = {
-		topLeft: 'Top left',
-		topRight: 'Top right',
-		bottomRight: 'Bottom right',
-		bottomLeft: 'Bottom left'
-	};
 
 	let { lenses, catalogUnavailable }: { lenses: Lens[]; catalogUnavailable: boolean } = $props();
+	let settingsOpen = $state(true);
 	let inputs: FovInputs = $state({ ...sampleSettings });
 	let lensId = $state(sampleLens.id);
 	let focalLength = $state(sampleLens.minFocal);
@@ -49,20 +43,16 @@
 		inputs = { ...sampleSettings };
 		selectLens(sampleLens.id);
 	}
-
-	function formatCoordinate(offset: number) {
-		return metres.format(Math.abs(offset) < 0.005 ? 0 : offset);
-	}
 </script>
 
 {#snippet field(key: keyof FovInputs, label: string, help?: string)}
 	{@const [min, max] = limits[key]}
 	{@const invalid = !isValidInput(key, inputs[key])}
-	<div class="grid gap-1.5">
+	<div class="grid min-w-0 gap-1.5">
 		<label for="fov-{key}" class="text-sm font-semibold">{label}</label>
 		<input
 			id="fov-{key}"
-			class="w-full rounded-md border border-ui-border-default bg-ui-bg-surface px-2.5 py-2 text-sm tabular-nums aria-invalid:border-ui-error"
+			class="w-full min-w-0 rounded-md border border-ui-border-default bg-ui-bg-surface px-2.5 py-2 text-sm tabular-nums aria-invalid:border-ui-error"
 			type="number"
 			{min}
 			{max}
@@ -82,23 +72,31 @@
 	</div>
 {/snippet}
 
-<header class="mb-6">
-	<a href="/admin/lab" class="rounded-sm text-sm font-bold text-ui-text-primary hover:underline">← Development labs</a>
-	<h1 class="mt-3 font-serif text-4xl font-bold">Camera FOV</h1>
-	<p class="mt-2 text-sm text-ui-text-secondary">Preview a camera’s field of view over flat ground in local Cartesian metres.</p>
+<header class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+	<a href="/admin/lab" class="text-sm font-bold hover:underline">← Development labs</a>
+	<h1 class="font-serif text-2xl font-bold">Camera FOV</h1>
+	<p class="text-sm text-ui-text-secondary">Estimated coverage on level ground without obstructions.</p>
 </header>
 
-<div class="workspace grid items-start gap-4">
-	<section class="rounded-lg border border-ui-border-default bg-ui-bg-elevated" aria-labelledby="fov-settings">
-		<div class="flex flex-wrap items-center justify-between gap-2 border-b border-ui-border-subtle px-4 py-3">
-			<h2 id="fov-settings" class="text-sm font-bold">Camera settings</h2>
-			<button
-				type="button"
-				class="min-h-8 cursor-pointer rounded-md border border-ui-border-default px-2 text-xs font-semibold hover:bg-ui-interactive-hover"
-				onclick={resetSample}
-			>Reset sample</button>
+{#snippet panel()}
+	<section class="pointer-events-auto flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-ui-border-default bg-ui-bg-elevated shadow-md" aria-labelledby="fov-settings">
+		<div class="flex flex-wrap items-center justify-between gap-1 px-2 py-1" class:border-b={settingsOpen} class:border-ui-border-subtle={settingsOpen}>
+			<h2 id="fov-settings">
+				<button type="button" aria-expanded={settingsOpen} aria-controls="camera-fields"
+					class="flex min-h-9 items-center gap-2 rounded-md px-2 text-sm font-bold hover:bg-ui-interactive-hover"
+					onclick={() => settingsOpen = !settingsOpen}>
+					<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+						<path d={settingsOpen ? 'M3 10l5-5 5 5' : 'M3 6l5 5 5-5'} />
+					</svg>
+					Camera settings
+				</button>
+			</h2>
+			{#if settingsOpen}
+				<button type="button" class="min-h-8 rounded-md border border-ui-border-default px-2 text-xs font-semibold hover:bg-ui-interactive-hover"
+					onclick={resetSample}>Reset sample</button>
+			{/if}
 		</div>
-		<div class="grid gap-4 px-4 py-4">
+		<div id="camera-fields" hidden={!settingsOpen} class="min-h-0 overflow-y-auto overscroll-contain p-3">
 			<fieldset class="optics grid min-w-0 gap-3">
 				<legend class="mb-2 text-xs font-bold text-ui-text-secondary">Optics</legend>
 				<div class="col-span-full grid gap-1.5">
@@ -119,7 +117,7 @@
 						<p class="text-xs text-ui-text-secondary">{catalogUnavailable ? 'Camera catalog is temporarily unavailable.' : 'No active models have usable lens specifications.'}</p>
 					{/if}
 				</div>
-			{#if lens}
+				{#if lens}
 					<div class="col-span-full grid gap-1.5">
 						<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
 							<label for="focal-length" class="font-semibold">Focal length</label>
@@ -154,84 +152,57 @@
 					{/each}
 				{/if}
 			</fieldset>
-			<fieldset class="installation grid min-w-0 gap-3">
+			<fieldset class="installation mt-3 grid min-w-0 gap-3">
 				<legend class="mb-2 text-xs font-bold text-ui-text-secondary">Installation</legend>
 				{#each installation as { key, label, help } (key)}
 					<div class:direction={key === 'direction'}>
 						{@render field(key, label, help)}
 					</div>
 				{/each}
-				{#if preview}
-					<p class="col-span-full text-xs text-ui-text-secondary">
-						Calculated tilt <output for="fov-height fov-targetDistance" class="font-semibold tabular-nums">{metres.format(preview.optics.tiltDownDeg)}° down</output>
-					</p>
-				{/if}
 			</fieldset>
 		</div>
 	</section>
+{/snippet}
 
-	<section class="min-w-0" aria-labelledby="fov-preview">
-		<h2 id="fov-preview" class="text-lg font-bold">Coverage preview</h2>
-		<p class="mb-3 text-sm text-ui-text-secondary">Estimated coverage on level ground without obstructions.</p>
-		<div hidden={!preview}>
-			<FovScene model={preview} framing={framing ?? preview} />
-		</div>
-		{#if preview}
-			<div class="mt-3 overflow-hidden rounded-lg border border-ui-border-default bg-ui-bg-elevated">
-				<table class="w-full table-fixed border-collapse text-sm tabular-nums">
-					<caption class="px-4 py-3 text-left font-bold">Ground coverage</caption>
-					<tbody>
-						{#each [
-							['Target distance (far edge)', metres.format(preview.far) + ' m'],
-							['Near edge', metres.format(Math.abs(preview.near)) + (preview.near < -0.005 ? ' m behind mount' : ' m')],
-							['Downward tilt', metres.format(preview.optics.tiltDownDeg) + '°'],
-							['Horizontal / vertical FOV', opticsNumber.format(preview.optics.hFovDeg) + '° / ' + opticsNumber.format(preview.optics.vFovDeg) + '°'],
-							['Near edge width', metres.format(preview.nearWidth) + ' m'],
-							['Far edge width', metres.format(preview.farWidth) + ' m'],
-							['Farthest corner from mount', metres.format(preview.reach) + ' m'],
-							['Ground area', metres.format(preview.area) + ' m²']
-						] as row (row[0])}
-							<tr class="border-t border-ui-border-subtle">
-								<th scope="row" class="px-4 py-2 text-left font-normal text-ui-text-secondary">{row[0]}</th>
-								<td class="px-4 py-2 text-right font-semibold wrap-anywhere">{row[1]}</td>
-							</tr>
-						{/each}
-					</tbody>
-					<tbody>
-						<tr class="border-t border-ui-border-default">
-							<th colspan="2" class="px-4 py-3 text-left">Corner offsets from mount (east, north) in metres</th>
-						</tr>
-						{#each preview.footprint.vertices as vertex (vertex.corner)}
-							<tr class="border-t border-ui-border-subtle">
-								<th scope="row" class="px-4 py-2 text-left font-normal text-ui-text-secondary">{cornerLabels[vertex.corner]}</th>
-								<td class="px-4 py-2 text-right wrap-anywhere">({formatCoordinate(vertex.eastM)}, {formatCoordinate(vertex.northM)})</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
+<FovScene model={preview} framing={framing ?? preview} {panel} />
+
+{#if preview}
+	<dl aria-label="Ground coverage" class="metrics mt-3 grid gap-px overflow-hidden rounded-lg border border-ui-border-default bg-ui-border-subtle tabular-nums">
+		{#each [
+			['Near distance', metres.format(Math.abs(preview.near)) + (preview.near < -0.005 ? ' m behind mount' : ' m')],
+			['Far distance', metres.format(preview.far) + ' m'],
+			['Near width', metres.format(preview.nearWidth) + ' m'],
+			['Far width', metres.format(preview.farWidth) + ' m'],
+			['Camera tilt', metres.format(preview.optics.tiltDownDeg) + '° down']
+		] as row (row[0])}
+			<div class="bg-ui-bg-elevated px-3 py-2">
+				<dt class="text-xs text-ui-text-secondary">{row[0]}</dt>
+				<dd class="text-sm font-bold wrap-anywhere">{row[1]}</dd>
 			</div>
+		{/each}
+	</dl>
+{:else}
+	<p role="status" class="rounded-md border border-ui-border-default bg-ui-bg-elevated px-4 py-3 text-sm">
+		{#if lens && !angles}
+			Lens data is unavailable for this setting. Choose another focal length or enter manual angles.
+		{:else if minimum === null}
+			Enter valid values to calculate coverage.
+		{:else if settings.targetDistance !== undefined && settings.targetDistance < minimum}
+			This target would require a tilt beyond 90°. Set the target distance to at least {minimumFormat.format(minimum)} m, lower the camera or narrow the vertical field of view.
 		{:else}
-			<p role="status" class="rounded-md border border-ui-border-default bg-ui-bg-elevated px-4 py-3 text-sm">
-				{#if lens && !angles}
-					Lens data is unavailable for this setting. Choose another focal length or enter manual angles.
-				{:else if minimum === null}
-					Enter valid values to calculate coverage.
-				{:else if settings.targetDistance !== undefined && settings.targetDistance < minimum}
-					This target would require a tilt beyond 90°. Set the target distance to at least {minimumFormat.format(minimum)} m, lower the camera or narrow the vertical field of view.
-				{:else}
-					The upper rays are too close to the horizon for a reliable projection. Reduce the target distance.
-				{/if}
-			</p>
+			The upper rays are too close to the horizon for a reliable projection. Reduce the target distance.
 		{/if}
-	</section>
-</div>
+	</p>
+{/if}
 
 <style>
-	@media (width < 1000px) {
+	.metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+	@media (width < 700px) {
+		.metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.metrics > :last-child { grid-column: 1 / -1; }
+	}
+	@media (min-width: 420px) {
 		.optics, .installation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		.direction { grid-column: 1 / -1; }
-	}
-	@media (min-width: 1000px) {
-		.workspace { grid-template-columns: 16rem minmax(0, 1fr); }
 	}
 </style>

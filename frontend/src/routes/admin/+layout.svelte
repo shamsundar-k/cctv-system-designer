@@ -5,10 +5,11 @@
 
 	let { data, children }: LayoutProps = $props();
 	const isMapsLab = $derived(page.route.id === '/admin/lab/maps');
+	const isFovLab = $derived(page.route.id === '/admin/lab/camera-fov');
 	const isCameraEditor = $derived(page.route.id === '/admin/camera-management/editor');
 </script>
 
-<div class="admin-shell" class:admin-shell--maps={isMapsLab}>
+<div class="admin-shell" class:admin-shell--maps={isMapsLab} class:admin-shell--fov={isFovLab}>
 	<header class="admin-header">
 		<a class="admin-brand" href="/admin"><span class="brand-mark" aria-hidden="true"></span><span>CCTV <strong>Admin</strong></span></a>
 		<nav aria-label="Administration navigation">
@@ -36,6 +37,8 @@
 	.admin-main { width: min(1180px, calc(100% - 40px)); margin: 0 auto; padding: 44px 0 70px; }
 	@media (max-width: 760px) { .admin-header { flex-wrap: wrap; gap: 14px; } nav { order: 3; flex-basis: 100%; } .admin-main { width: min(100% - 28px, 1180px); padding-top: 28px; } }
 	.admin-shell--maps { display: flex; flex-direction: column; }
+	.admin-shell--fov { display: flex; flex-direction: column; min-height: 100dvh; }
+	.admin-shell--fov .admin-main { display: flex; flex-direction: column; flex: 1; width: 100%; padding: 12px clamp(12px, 1.5vw, 24px); }
 	.admin-main--maps { display: flex; flex: 1; flex-direction: column; width: 100%; padding: 8px 12px 12px; }
 	.admin-main--camera-editor { width: calc(100% - 40px); padding-block: 16px; }
 	@media (max-width: 760px) { .admin-main--camera-editor { width: calc(100% - 28px); } }

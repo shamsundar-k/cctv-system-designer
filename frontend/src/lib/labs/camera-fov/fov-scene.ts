@@ -6,6 +6,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createCameraModel } from './camera-model';
+import { createPeopleEditor, type EditorState } from './people-editor';
 import { cameraRays } from './camera-fov';
 import { groundGridStep, sameFraming, type Coverage } from './geometry';
 
@@ -31,7 +32,7 @@ function setPoints(geometry: BufferGeometry, points: Vector3[]) {
 	geometry.computeBoundingSphere();
 }
 
-export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
+export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement, updateEditor: (state: EditorState) => void) {
 	const ink = overlay.getContext('2d');
 	if (!ink) throw new Error('Canvas overlay is unavailable');
 	const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
@@ -52,6 +53,8 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	const measure = groundMeasure(canvas, camera, requestRender);
 	let layers = defaultLayers;
 	let current: Coverage | undefined;
+	const editor = createPeopleEditor(canvas, camera, measure, requestRender);
+	scene.add(editor.group);
 	const originMarker = new Mesh(new CircleGeometry(1, 24), new MeshBasicMaterial());
 	scene.add(ground, grid, originMarker);
 
@@ -106,6 +109,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 				upper.material.opacity = 0.04 + 0.18 * elevation;
 				lower.material.opacity = 0.18 + 0.22 * elevation;
 				renderer.render(scene, camera);
+				updateEditor(editor.state());
 				if (current && ink) {
 					drawOverlay(ink, camera, width, height, controls.getAzimuthalAngle(),
 						current, layers, measure.point);
@@ -256,7 +260,9 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	resize();
 
 	return {
-		setModel, setLayers, clearMeasure: measure.clear, setView, zoomView, rotateView, requestRender,
+		editor,
+		movePlacement: measure.move, confirmPlacement: measure.confirm,
+		setModel, setLayers, setView, zoomView, rotateView, requestRender,
 		dispose() {
 			dimensions.disconnect();
 			theme.disconnect();
@@ -264,6 +270,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 			controls.removeEventListener('change', requestRender);
 			controls.dispose();
 			if (frame !== undefined) cancelAnimationFrame(frame);
+			editor.dispose();
 			scene.traverse((object) => {
 				if (object instanceof Mesh || object instanceof Line) {
 					object.geometry.dispose();

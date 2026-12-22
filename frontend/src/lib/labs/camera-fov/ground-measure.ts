@@ -7,6 +7,7 @@ export function groundMeasure(canvas: HTMLCanvasElement, camera: PerspectiveCame
 	const options = { signal: events.signal };
 	let start: Vector2 | null = null;
 	let point: Vector3 | null = null;
+	let onPick: ((hit: Vector3) => void) | null = null;
 	let enabled = true;
 	let limit = 0;
 
@@ -15,16 +16,28 @@ export function groundMeasure(canvas: HTMLCanvasElement, camera: PerspectiveCame
 		point = null;
 	}
 
-	function measure(event: PointerEvent) {
-		if (!enabled) return;
-		const rect = canvas.getBoundingClientRect();
-		ray.setFromCamera(new Vector2(
-			2 * (event.clientX - rect.left) / rect.width - 1,
-			1 - 2 * (event.clientY - rect.top) / rect.height
-		), camera);
+	function groundAt(x: number, y: number) {
+		ray.setFromCamera(new Vector2(x, y), camera);
 		const hit = ray.ray.intersectPlane(plane, new Vector3());
-		point = hit && Math.max(Math.abs(hit.x), Math.abs(hit.y)) <= limit ? hit : null;
+		return hit && Math.max(Math.abs(hit.x), Math.abs(hit.y)) <= limit ? hit : null;
+	}
+
+	function measure({ clientX, clientY }: MouseEvent) {
+		if (!enabled && !onPick) return;
+		const rect = canvas.getBoundingClientRect();
+		point = groundAt(
+			2 * (clientX - rect.left) / rect.width - 1,
+			1 - 2 * (clientY - rect.top) / rect.height
+		);
 		render();
+	}
+
+	function confirm() {
+		if (!point || !onPick) return;
+		const accept = onPick;
+		onPick = null;
+		accept(point);
+		clear();
 	}
 
 	canvas.addEventListener('pointerdown', (event) => {
@@ -36,7 +49,10 @@ export function groundMeasure(canvas: HTMLCanvasElement, camera: PerspectiveCame
 		if (!event.buttons && event.pointerType !== 'touch') measure(event);
 	}, options);
 	canvas.addEventListener('pointerup', (event) => {
-		if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 5) measure(event);
+		if (start && event.isPrimary && Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 5) {
+			measure(event);
+			confirm();
+		}
 		start = null;
 	}, options);
 	canvas.addEventListener('pointercancel', () => { start = null; clear(); }, options);
@@ -44,7 +60,24 @@ export function groundMeasure(canvas: HTMLCanvasElement, camera: PerspectiveCame
 		if (event.pointerType !== 'touch') clear();
 	}, options);
 	return {
-		clear,
+		clear, groundAt,
+		get picking() { return onPick !== null; },
+		pick(callback: typeof onPick, initial?: Vector3) {
+			start = null;
+			onPick = callback;
+			clear();
+			if (callback && initial) {
+				point = initial.clone();
+				render();
+			}
+		},
+		move(dx: number, dy: number) {
+			if (!onPick) return;
+			const cursor = point ? point.clone().project(camera) : new Vector3();
+			point = groundAt(cursor.x + dx, cursor.y + dy) ?? point;
+			render();
+		},
+		confirm,
 		get point() { return point; },
 		enable(value: boolean) { enabled = value; if (!value) clear(); },
 		setLimit(value: number) { limit = value; clear(); },
