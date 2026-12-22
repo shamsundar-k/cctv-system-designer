@@ -38,7 +38,8 @@
 	@media (max-width: 760px) { .admin-header { flex-wrap: wrap; gap: 14px; } nav { order: 3; flex-basis: 100%; } .admin-main { width: min(100% - 28px, 1180px); padding-top: 28px; } }
 	.admin-shell--maps { display: flex; flex-direction: column; }
 	.admin-shell--fov { display: flex; flex-direction: column; min-height: 100dvh; }
-	.admin-shell--fov .admin-main { display: flex; flex-direction: column; flex: 1; width: 100%; padding: 12px clamp(12px, 1.5vw, 24px); }
+	.admin-shell--fov .admin-header { display: none; }
+	.admin-shell--fov .admin-main { display: flex; flex-direction: column; flex: 1; width: 100%; padding: 0; }
 	.admin-main--maps { display: flex; flex: 1; flex-direction: column; width: 100%; padding: 8px 12px 12px; }
 	.admin-main--camera-editor { width: calc(100% - 40px); padding-block: 16px; }
 	@media (max-width: 760px) { .admin-main--camera-editor { width: calc(100% - 28px); } }

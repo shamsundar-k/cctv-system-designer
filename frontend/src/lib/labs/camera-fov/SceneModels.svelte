@@ -23,7 +23,7 @@
 	] as const;
 </script>
 
-<section aria-label="Scene models" class="pointer-events-auto shrink-0 rounded-lg border border-ui-border-default bg-ui-bg-elevated shadow-md">
+<section aria-label="Scene models" class="pointer-events-auto shrink-0 bg-ui-bg-elevated">
 	<h2 class="px-2 py-1">
 		<button type="button" aria-expanded={open} aria-controls={fieldsId}
 			class="flex min-h-9 items-center gap-2 rounded-md px-2 text-sm font-bold hover:bg-ui-interactive-hover"

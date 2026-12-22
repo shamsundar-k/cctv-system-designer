@@ -1,6 +1,6 @@
-import { Plane, Raycaster, Vector2, Vector3, type PerspectiveCamera } from 'three';
+import { Plane, Raycaster, Vector2, Vector3, type Camera } from 'three';
 
-export function groundMeasure(canvas: HTMLCanvasElement, camera: PerspectiveCamera, render: () => void) {
+export function groundMeasure(canvas: HTMLCanvasElement, camera: Camera, render: () => void) {
 	const plane = new Plane(new Vector3(0, 0, 1), 0);
 	const ray = new Raycaster();
 	const events = new AbortController();
@@ -18,6 +18,7 @@ export function groundMeasure(canvas: HTMLCanvasElement, camera: PerspectiveCame
 
 	function groundAt(x: number, y: number) {
 		ray.setFromCamera(new Vector2(x, y), camera);
+		if (Math.abs(ray.ray.direction.z) < 1e-10) return null;
 		const hit = ray.ray.intersectPlane(plane, new Vector3());
 		return hit && Math.max(Math.abs(hit.x), Math.abs(hit.y)) <= limit ? hit : null;
 	}
@@ -61,6 +62,7 @@ export function groundMeasure(canvas: HTMLCanvasElement, camera: PerspectiveCame
 		if (event.pointerType !== 'touch') clear();
 	}, options);
 	return {
+		setCamera(next: Camera) { camera = next; },
 		clear, groundAt,
 		get picking() { return onPick !== null; },
 		pick(callback: typeof onPick, initial?: Vector3) {

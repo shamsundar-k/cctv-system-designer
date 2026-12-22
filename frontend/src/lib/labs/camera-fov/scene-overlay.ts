@@ -1,15 +1,17 @@
-import { Vector3, type PerspectiveCamera } from 'three';
+import { Vector3, type Camera } from 'three';
 import type { Coverage } from './geometry';
 import type { Layers } from './layers';
-import { groundPixelDensity } from './dori';
+import type { View } from './fov-scene';
+import { groundPixelDensity, hasDoriBand, type DoriZone } from './dori';
 
 type Point = { x: number; y: number };
 type Box = Point & { w: number; h: number };
 const metres = (value: number) => Number(Math.abs(value) < 0.01 ? value.toPrecision(2) : value.toFixed(2)) + ' m';
 const densityFormat = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 });
 
-export function drawOverlay(ctx: CanvasRenderingContext2D, camera: PerspectiveCamera,
-	width: number, height: number, azimuth: number, model: Coverage,
+export function drawOverlay(ctx: CanvasRenderingContext2D, camera: Camera,
+	width: number, height: number, azimuth: number,
+	view: View, zones: DoriZone[], subject: Vector3 | undefined, model: Coverage,
 	layers: Layers, hit: Vector3 | null, wallStart: Vector3 | null, recordingWidth: number | null) {
 	const styles = getComputedStyle(ctx.canvas);
 	const color = (name: string) => styles.getPropertyValue('--color-' + name).trim();
@@ -18,7 +20,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: PerspectiveCa
 	const paper = color('bg-surface');
 	const accent = color('selected-border');
 	const compass = { x: width - 39, y: 39, w: 62, h: 62 };
-	const occupied: Box[] = [compass];
+	const occupied: Box[] = view === 'side' ? [] : [compass];
 	ctx.clearRect(0, 0, width, height);
 	ctx.font = '600 12px system-ui';
 	ctx.textAlign = 'center';
@@ -76,7 +78,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: PerspectiveCa
 		}
 	}
 
-	if (layers.dimensions && model.groundVisible) {
+	if (layers.dimensions && view === 'top' && model.groundVisible) {
 		const [tl, tr, br, bl] = model.footprint.vertices.map((v) =>
 			project(new Vector3(v.eastM, v.northM, 0)));
 		const centre = along((model.near + model.far) / 2);
@@ -123,6 +125,61 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: PerspectiveCa
 		}
 	}
 
+	function label(text: string, p: Point, dx = 0, dy = 0, foreground = ink) {
+		const w = ctx.measureText(text).width + 16;
+		for (const offset of [0, -25, 25, -50, 50]) {
+			const box = { x: Math.max(w / 2 + 6, Math.min(width - w / 2 - 6, p.x + dx)),
+				y: p.y + dy + offset, w, h: 21 };
+			if (!free(box)) continue;
+			caption(text, box, paper, foreground);
+			return;
+		}
+	}
+
+	if (layers.dimensions) {
+		const { heightM, hFovDeg, vFovDeg, tiltDownDeg, bearingDeg } = model.optics;
+		const lens = project(new Vector3(0, 0, heightM));
+		const far = along(model.far);
+		const near = along(model.near);
+		const angle = (v: number) => Number(v.toFixed(2)) + '°';
+		if (view === 'orbit') {
+			label('Mount ' + metres(heightM), lens, 0, -23);
+			label('Target ' + metres(model.far), far, 0, 21);
+			if (subject) label(metres(subject.length()) + ' from mount', project(subject), 0, 22);
+		} else if (view === 'side') {
+			const target = project(new Vector3(model.target.eastM, model.target.northM, model.target.heightM));
+			function dimension(a: Point, b: Point, text: string, dx: number, dy: number) {
+				const shift = (p: Point) => ({ x: p.x + dx, y: p.y + dy });
+				line(shift(a), shift(b), ink);
+				for (const p of [a, b]) {
+					line(p, shift(p), muted);
+					dot(shift(p), 2.5, ink);
+				}
+				label(text, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dx, dy);
+			}
+			line({ x: 0, y: mount.y }, { x: width, y: mount.y }, muted);
+			dimension(mount, lens, metres(heightM), -36, 0);
+			dimension(mount, far, 'Target ' + metres(model.far), 0, 54);
+			if (model.target.heightM > 0) dimension(far, target, metres(model.target.heightM), 36, 0);
+			else label('Target height 0 m', far, 0, -21);
+			if (model.groundVisible && model.near > 0.005)
+				dimension(mount, near, 'Blind ' + metres(model.near), 0, 22);
+			label('VFOV ' + angle(vFovDeg) + '   ·   Tilt ' + angle(Math.abs(tiltDownDeg)) +
+				(tiltDownDeg < 0 ? ' up' : ' down'), lens, 84, -38);
+		} else {
+			label('HFOV ' + angle(hFovDeg) + '   ·   Bearing ' + angle(bearingDeg), mount, 0, 38);
+			label('Target ' + metres(model.far), far, 0, 19);
+			if (model.groundVisible && model.near > 0.005)
+				label('Blind ' + metres(model.near), along(model.near / 2), -48);
+			for (const zone of zones) {
+				if (!hasDoriBand(zone) || zone.distance === null) continue;
+				const p = along(zone.distance);
+				dot(p, 4, color(zone.level.color));
+				label(zone.level.name + ' ' + metres(zone.distance), p, 68);
+			}
+		}
+	}
+
 	// The cursor should never cause the rest of the annotations to reflow.
 	if (wallStart) {
 		const start = project(wallStart);
@@ -138,6 +195,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: PerspectiveCa
 		}
 		if (start.visible) dot(start, 4, accent);
 	} else if (hit) drawMeasurement(hit);
+	if (view === 'side') return;
 	dot(compass, 27, paper);
 	ctx.save();
 	ctx.translate(compass.x, compass.y);

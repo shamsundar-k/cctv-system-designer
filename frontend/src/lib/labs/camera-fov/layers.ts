@@ -6,5 +6,5 @@ export const layerNames = {
 
 export type Layers = Record<keyof typeof layerNames, boolean>;
 export const defaultLayers: Layers = {
-	dimensions: false, measure: true, axis: true
+	dimensions: true, measure: false, axis: true
 };

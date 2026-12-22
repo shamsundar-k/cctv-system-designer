@@ -1,4 +1,4 @@
-import { Group, Raycaster, Vector2, Vector3, type Mesh, type PerspectiveCamera } from 'three';
+import { Group, Raycaster, Vector2, Vector3, type Mesh, type Camera } from 'three';
 import { createPersonModel } from './reference-people.ts';
 import { createWallModel, minimumWallDimension, wallDimensionAxis, type WallDimension } from './reference-wall.ts';
 import type { groundMeasure } from './ground-measure.ts';
@@ -9,11 +9,11 @@ type PlacedModel = ModelEntry & { mesh: Mesh };
 export type EditorState = {
 	dragging: boolean;
 	models: ModelEntry[];
-	selection: { id: number; x: number; y: number; dimensions?: Record<WallDimension, number> } | null;
+	selection: { east: number; north: number; id: number; x: number; y: number; dimensions?: Record<WallDimension, number> } | null;
 };
 type Drag = { pointer: number; object: PlacedModel; origin: Vector3; start: Vector2; feet: Vector2; moved: boolean };
 
-export function createPeopleEditor(canvas: HTMLCanvasElement, camera: PerspectiveCamera,
+export function createPeopleEditor(canvas: HTMLCanvasElement, camera: Camera,
 	measure: ReturnType<typeof groundMeasure>, render: () => void) {
 	const group = new Group();
 	const models: PlacedModel[] = [];
@@ -126,6 +126,7 @@ export function createPeopleEditor(canvas: HTMLCanvasElement, camera: Perspectiv
 	}
 
 	return {
+		setCamera(next: Camera) { camera = next; },
 		group, cancel,
 		get wallStart() { return wallStart; },
 		get selectedPerson() { return selected?.kind === 'person' ? selected.mesh : null; },
@@ -137,6 +138,7 @@ export function createPeopleEditor(canvas: HTMLCanvasElement, camera: Perspectiv
 				dragging: !!drag?.moved,
 				models: models.map(({ id, kind }) => ({ id, kind })),
 				selection: object && feet ? {
+					east: object.mesh.position.x, north: object.mesh.position.y,
 					id: object.id, x: feet.x, y: feet.y,
 					dimensions: scale && { length: scale.x, height: scale.z, thickness: scale.y }
 				} : null

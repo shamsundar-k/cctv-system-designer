@@ -1,9 +1,10 @@
 import {
 	Box3, BufferGeometry, CanvasTexture, CircleGeometry, Color, DoubleSide,
 	Float32BufferAttribute, GridHelper, Line, LineBasicMaterial, LineDashedMaterial,
-	LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene,
+	LineSegments, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene,
 	Light, RepeatWrapping, SRGBColorSpace, Vector3, WebGLRenderer
 } from 'three';
+import { fitDrawing } from './drawing-view';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createCameraModel } from './camera-model';
 import { cameraViewLayer, configureCameraView } from './camera-view';
@@ -17,9 +18,9 @@ import { drawOverlay } from './scene-overlay';
 import { projectSubjectBounds, type SubjectBounds } from './subject-bounds';
 import { doriLevels, hasDoriBand, type DoriLevelName, type DoriZone } from './dori';
 
-export type View = 'orbit' | 'top';
+export type View = 'orbit' | 'top' | 'side';
 const upright = new Vector3(0, 0, 1);
-const orbitDirection = new Vector3(1, -0.95, 0.85);
+const orbitDirection = new Vector3(1, -1.4, 0.75);
 
 // Two 1.5 m slabs across. Keep the pattern anchored at the mount as the grid resizes.
 const floorRepeatM = 3;
@@ -89,7 +90,10 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 
 	const floor = createFloorTexture();
 	const ground = new Mesh(new PlaneGeometry(20, 20), new MeshBasicMaterial({ map: floor.texture }));
-	const distantGround = new Mesh(new PlaneGeometry(2, 2), new MeshBasicMaterial({ depthWrite: false }));
+	// The installed camera can see past the planning grid. Continue the same
+	// floor pattern to the horizon using a separate repeat scale for this view.
+	const previewFloor = floor.texture.clone();
+	const distantGround = new Mesh(new PlaneGeometry(2, 2), new MeshBasicMaterial({ map: previewFloor, depthWrite: false }));
 	const sky = new Color();
 	distantGround.layers.set(cameraViewLayer);
 	distantGround.renderOrder = -1;
@@ -110,8 +114,8 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	device.group.traverse(object => {
 		if (object instanceof Light) object.layers.enable(cameraViewLayer);
 	});
-	function plane(indices: number[], opacity: number) {
-		const mesh = new Mesh(shape(5, indices), new MeshBasicMaterial({
+	function plane(indices: number[], opacity: number, vertexCount = 5) {
+		const mesh = new Mesh(shape(vertexCount, indices), new MeshBasicMaterial({
 			transparent: true, opacity, side: DoubleSide, depthWrite: false
 		}));
 		mesh.renderOrder = 2;
@@ -127,11 +131,13 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	// Vertices are lens, far left, far right, near right, near left.
 	const upper = plane([0, 1, 2], 0.2);
 	const lower = plane([0, 3, 4], 0.38);
-	const sides = plane([0, 2, 3, 0, 4, 1], 0.065);
+	// At an elevated target each side also includes its far ground corner.
+	// Split along the original target-to-near diagonal to keep both halves aligned.
+	const sides = plane([0, 2, 3, 2, 6, 3, 0, 4, 1, 1, 4, 5], 0.065, 7);
 	const upperEdges = outline([0, 1, 1, 2, 2, 0]);
 	const lowerEdges = outline([0, 3, 3, 4, 4, 0]);
 	const groundEdges = outline([1, 4, 2, 3]);
-	const frustum = [upper, lower, sides, upperEdges, lowerEdges, groundEdges];
+	const frustum = [upper, lower, upperEdges, lowerEdges];
 	const footprint = new Mesh(shape(4, [0, 1, 2, 0, 2, 3]),
 		new MeshBasicMaterial({ transparent: true, opacity: 0.29, side: DoubleSide, depthWrite: false,
 			polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
@@ -160,13 +166,16 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	let recordingWidth: number | null = null;
 	footprint.renderOrder = 1;
 	aim.renderOrder = 4;
-	scene.add(device.group, ...frustum, footprint, blindArea, blindEdge, ...doriBands, aim, targetGuide, targetExtension);
+	scene.add(device.group, ...frustum, sides, groundEdges, footprint, blindArea, blindEdge, ...doriBands, aim, targetGuide, targetExtension);
 
 	const modelBounds = new Box3();
 	let frameRadius = 12;
 	let gridStep = 0;
 	let reference: Coverage | undefined;
-	let preset: View | null = 'orbit';
+	let view: View = 'orbit';
+	let customOrbit = false;
+	const drawing = new OrthographicCamera();
+	let distances: DoriZone[] = [];
 	let frame: number | undefined;
 	let width = 0;
 	let height = 0;
@@ -182,8 +191,9 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	// Reuse the WebGL context before drawing the designer's view over it.
 	function drawPreview(ctx: CanvasRenderingContext2D) {
 		const target = ctx.canvas;
-		const w = target.clientWidth;
-		const h = target.clientHeight;
+		const scale = Math.min(1, width / target.clientWidth, height / target.clientHeight);
+		const w = target.clientWidth * scale;
+		const h = target.clientHeight * scale;
 		if (!w || !h) return;
 		renderer.setViewport(0, 0, w, h);
 		renderer.setScissor(0, 0, w, h);
@@ -210,11 +220,13 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 				upper.material.opacity = 0.04 + 0.18 * elevation;
 				lower.material.opacity = 0.18 + 0.22 * elevation;
 				if (current && preview) drawPreview(preview);
-				renderer.render(scene, camera);
+				const active = view === 'orbit' ? camera : drawing;
+				renderer.render(scene, active);
 				const subject = editor.selectedPerson;
 				updateEditor(editor.state(), current && preview && subject ? projectSubjectBounds(subject, installed) : null);
 				if (current && ink) {
-					drawOverlay(ink, camera, width, height, controls.getAzimuthalAngle(),
+					drawOverlay(ink, active, width, height, view === 'top' ? 0 : controls.getAzimuthalAngle(),
+						view, distances, subject?.position,
 						current, layers, measure.point, editor.wallStart, layers.measure && !measure.picking ? recordingWidth : null);
 				}
 			}
@@ -238,22 +250,47 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		requestRender();
 	}
 
-	function setView(view: View) {
-		preset = view;
+	function setView(next: View) {
+		view = next;
+		customOrbit = false;
+		controls.enabled = view === 'orbit';
+		const active = controls.enabled ? camera : drawing;
+		measure.clear();
+		measure.setCamera(active);
+		editor.setCamera(active);
+		drawing.zoom = 1;
+
 		fitView();
 	}
 
 	function fitView() {
 		if (!reference) return;
-		const direction = preset === 'orbit' ? orbitDirection : preset === 'top'
-			? new Vector3(0, -0.001, 1) : camera.position.clone().sub(controls.target);
-		modelBounds.setFromPoints([new Vector3(), new Vector3(0, 0, reference.optics.heightM),
-			new Vector3(reference.target.eastM, reference.target.northM, reference.target.heightM),
+		if (view !== 'orbit') {
+			fitDrawing(drawing, view, reference, width, height);
+			requestRender();
+			return;
+		}
+		const direction = customOrbit ? camera.position.clone().sub(controls.target) : orbitDirection;
+		const { target, optics } = reference;
+		const span = cameraRays(optics).right;
+		const points = [new Vector3(), new Vector3(0, 0, optics.heightM),
+			...[-1, 1].map(sign => new Vector3(target.eastM, target.northM, target.heightM)
+				.addScaledVector(span, sign * target.widthM / 2)),
 			...reference.footprint.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0))
-		]);
+		];
+		modelBounds.setFromPoints(points);
 		modelBounds.getCenter(controls.target);
 		frameRadius = Math.max(0.15, modelBounds.getSize(new Vector3()).length() / 2);
-		positionView(direction, fitDistance());
+		// Fit the actual projected corners instead of a bounding sphere on wide displays.
+		const back = direction.clone().normalize();
+		const right = upright.clone().cross(back).normalize();
+		const up = back.clone().cross(right);
+		const slope = Math.tan(camera.fov * Math.PI / 360) * 0.79;
+		const distance = Math.max(...points.map(point => {
+			const delta = point.clone().sub(controls.target);
+			return delta.dot(back) + Math.max(Math.abs(delta.dot(right)) / camera.aspect, Math.abs(delta.dot(up))) / slope;
+		}));
+		positionView(direction, distance);
 	}
 
 	function setGrid(step: number) {
@@ -275,6 +312,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	}
 
 	function setDori(model: Coverage | null, zones: DoriZone[]) {
+		distances = zones;
 		footprint.material.opacity = zones.length ? 0.09 : 0.29;
 		const corners = model?.footprint.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0));
 		doriBands.forEach((band, index) => {
@@ -317,7 +355,8 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		if (distantGround.visible) {
 			const radius = Math.max(gridStep * 10, heightM) * 1000;
 			distantGround.scale.setScalar(radius);
-			distantGround.position.z = ground.position.z - 0.02;
+			distantGround.position.z = ground.position.z;
+			previewFloor.repeat.setScalar(2 * radius / floorRepeatM);
 			installed.far = radius * 2;
 			installed.updateProjectionMatrix();
 		}
@@ -350,6 +389,9 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 			origin.clone().addScaledVector(direction, targetDepth / direction.dot(rays.forward)));
 		const vertices = [lens, targetLeft, targetRight, ...bottom];
 		for (const part of frustum) setPoints(part.geometry, vertices);
+		const extendSides = model.groundVisible && targetHeight > 0;
+		setPoints(sides.geometry, [...vertices,
+			extendSides ? corners[0] : targetLeft, extendSides ? corners[1] : targetRight]);
 		if (model.groundVisible) setPoints(groundEdges.geometry, [lens, ...corners]);
 		const axisGroundDistance = rays.forward.z < 0 ? heightM / -rays.forward.z : Infinity;
 		const aimDistance = targetHeight > 0 ? Math.min(axisGroundDistance, targetDepth) : axisGroundDistance;
@@ -369,7 +411,9 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		aim.material.dashSize = gridStep * 0.2;
 		aim.material.gapSize = gridStep * 0.13;
 
-		const preserveView = sameFraming(reference, framing);
+		const preserveView = sameFraming(reference, framing)
+			&& reference?.optics.bearingDeg === framing.optics.bearingDeg
+			&& reference.target.heightM === framing.target.heightM;
 		reference = framing;
 		if (preserveView) {
 			requestRender();
@@ -394,7 +438,8 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		overlay.width = canvas.width;
 		overlay.height = canvas.height;
 		ink?.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-		positionView(camera.position.clone().sub(controls.target), fitDistance() * zoom);
+		if (controls.enabled && customOrbit) positionView(camera.position.clone().sub(controls.target), fitDistance() * zoom);
+		else fitView();
 	}
 
 	function applyTheme() {
@@ -402,8 +447,8 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		const color = (token: string) => styles.getPropertyValue(`--color-${token}`).trim();
 		renderer.setClearColor(color('bg-subtle'));
 		sky.set(color('info-bg')).lerp(new Color(color('info')), 0.36);
-		distantGround.material.color.set(color('bg-surface'));
 		floor.paint(color);
+		previewFloor.needsUpdate = true;
 		grid.material.color.set(color('border-default'));
 		originMarker.material.color.set(color('warning'));
 		device.style(color);
@@ -419,6 +464,13 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	}
 
 	function zoomView(amount: number) {
+		if (controls.enabled) customOrbit = true;
+		if (!controls.enabled) {
+			drawing.zoom = Math.min(20, Math.max(0.25, drawing.zoom / amount));
+			drawing.updateProjectionMatrix();
+			requestRender();
+			return;
+		}
 		const offset = camera.position.clone().sub(controls.target).multiplyScalar(amount);
 		camera.position.copy(controls.target).add(offset);
 		controls.update();
@@ -426,13 +478,14 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	}
 
 	function rotateView(horizontal: number, vertical: number) {
-		preset = null;
+		if (!controls.enabled) return;
+		customOrbit = true;
 		controls.rotateLeft(horizontal);
 		controls.rotateUp(vertical);
 		requestRender();
 	}
 
-	controls.addEventListener('start', () => { preset = null; });
+	controls.addEventListener('start', () => { customOrbit = true; });
 	controls.addEventListener('change', requestRender);
 	const dimensions = new ResizeObserver(() => { resize(); requestRender(); });
 	dimensions.observe(canvas);
@@ -456,6 +509,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 			if (frame !== undefined) cancelAnimationFrame(frame);
 			editor.dispose();
 			floor.texture.dispose();
+			previewFloor.dispose();
 			scene.traverse((object) => {
 				if (object instanceof Mesh || object instanceof Line) {
 					object.geometry.dispose();
