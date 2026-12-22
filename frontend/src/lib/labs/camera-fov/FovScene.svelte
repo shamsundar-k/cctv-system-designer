@@ -1,14 +1,18 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { defaultLayers, layerNames, type Layers } from './layers';
 	import type { createFovScene } from './fov-scene';
 	import { groundGridStep, type Coverage } from './geometry';
 
-	let { model }: { model: Coverage } = $props();
+	let { model, framing }: { model: Coverage; framing: Coverage } = $props();
 	let canvas: HTMLCanvasElement;
+	let overlay: HTMLCanvasElement;
+	let layers = $state({ ...defaultLayers });
+	const keys = Object.keys(layerNames) as (keyof Layers)[];
 	let viewer = $state.raw<ReturnType<typeof createFovScene>>();
 	let status = $state<'loading' | 'ready' | 'unavailable' | 'lost'>('loading');
 	let ready = $derived(status === 'ready');
-	const gridStep = $derived(groundGridStep(model.reach));
+	const gridStep = $derived(groundGridStep(framing.reach));
 	const guideId = $props.id();
 	const controlsClass = 'min-h-9 rounded-md border border-ui-border-default px-2.5 text-xs font-semibold hover:bg-ui-interactive-hover disabled:bg-ui-disabled-bg disabled:text-ui-disabled-text';
 
@@ -25,7 +29,7 @@
 		};
 		import('./fov-scene').then(({ createFovScene }) => {
 			if (!mounted) return;
-			viewer = createFovScene(viewport);
+			viewer = createFovScene(viewport, overlay);
 			viewport.addEventListener('webglcontextlost', onLost);
 			viewport.addEventListener('webglcontextrestored', onRestored);
 			status = 'ready';
@@ -41,7 +45,11 @@
 	});
 
 	$effect(() => {
-		if (ready) viewer?.setModel(model);
+		if (ready) viewer?.setModel(model, framing);
+	});
+
+	$effect(() => {
+		viewer?.setLayers({ ...layers });
 	});
 
 	function handleKey(event: KeyboardEvent) {
@@ -54,6 +62,7 @@
 			case 'ArrowDown': viewer.rotateView(0, -step); break;
 			case '+': case '=': viewer.zoomView(0.8); break;
 			case '-': viewer.zoomView(1.25); break;
+			case 'Escape': viewer.clearMeasure(); break;
 			case 'Home': viewer.setView('orbit'); break;
 			default: return;
 		}
@@ -81,9 +90,18 @@
 			<button type="button" class={controlsClass} aria-label="Zoom in" disabled={!ready} onclick={() => viewer?.zoomView(0.8)}>+</button>
 		</div>
 	</div>
+	<div role="group" aria-label="3D display options" class="flex flex-wrap gap-x-4 gap-y-2 border-b border-ui-border-subtle px-3 py-2 text-xs">
+		{#each keys as key}
+			<label class="flex cursor-pointer items-center gap-1.5">
+				<input type="checkbox" class="size-4 accent-ui-selected-border" bind:checked={layers[key]} disabled={!ready} />
+				{layerNames[key]}
+			</label>
+		{/each}
+	</div>
 	<div class="stage relative bg-ui-bg-subtle">
 		<canvas bind:this={canvas} class="block h-full w-full focus-visible:-outline-offset-3" class:invisible={!ready}
 			tabindex={ready ? 0 : -1} aria-label="3D camera field of view" aria-describedby={guideId} onkeydown={handleKey}></canvas>
+		<canvas bind:this={overlay} aria-hidden="true" class="pointer-events-none absolute inset-0 h-full w-full" class:invisible={!ready}></canvas>
 		{#if !ready}
 			<div class="absolute inset-0 grid place-items-center p-5 text-center">
 				<div class="rounded-lg border border-ui-border-default bg-ui-bg-elevated px-5 py-4">
@@ -94,9 +112,9 @@
 	</div>
 	<div id={guideId} class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ui-border-subtle px-3 py-2.5 text-xs text-ui-text-secondary">
 		<span>Drag or use arrow keys to orbit. Use the zoom buttons or pinch.</span>
-		<span>+X east · +Y north · +Z up</span>
-		<span>{gridStep} m per grid cell</span>
-		<span>Dashed line · Optical axis</span>
+		{#if layers.measure}<span>Hover or tap to measure from the mount. Press Esc to clear.</span>{/if}
+		<span>{Number(gridStep.toPrecision(4))} m per grid cell</span>
+		{#if layers.axis}<span>Orange dashes · Optical axis</span>{/if}
 	</div>
 </section>
 

@@ -78,3 +78,10 @@ export function projectFov(settings: Settings) {
 }
 
 export type Coverage = NonNullable<ReturnType<typeof projectFov>>;
+
+// Keep a single framing reference across the zoom range, even if the widest
+// vertical angle would require tilting past straight down at a close target.
+export function framingCoverage(settings: Settings) {
+	const maxVertical = 2 * Math.atan2(settings.targetDistance, settings.height) / radians;
+	return projectFov({ ...settings, verticalFov: Math.min(settings.verticalFov, maxVertical) });
+}

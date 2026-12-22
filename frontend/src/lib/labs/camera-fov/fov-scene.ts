@@ -1,12 +1,16 @@
 import {
-	Box3, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, DoubleSide,
+	Box3, BoxGeometry, BufferGeometry, CircleGeometry, CylinderGeometry, DoubleSide,
 	Float32BufferAttribute, GridHelper, Group, Line, LineBasicMaterial, LineDashedMaterial,
-	LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, Sprite,
-	SpriteMaterial, Vector3, WebGLRenderer
+	LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene,
+	Vector3, WebGLRenderer
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { cameraRays } from './camera-fov';
 import { groundGridStep, type Coverage } from './geometry';
+
+import { groundMeasure } from './ground-measure';
+import { defaultLayers, type Layers } from './layers';
+import { drawOverlay } from './scene-overlay';
 
 export type View = 'orbit' | 'top' | 'side';
 const upright = new Vector3(0, 0, 1);
@@ -26,32 +30,9 @@ function setPoints(geometry: BufferGeometry, points: Vector3[]) {
 	geometry.computeBoundingSphere();
 }
 
-function axisLabel(text: string) {
-	const image = document.createElement('canvas');
-	image.width = 128;
-	image.height = 64;
-	const texture = new CanvasTexture(image);
-	const sprite = new Sprite(new SpriteMaterial({ map: texture, depthTest: false }));
-	sprite.renderOrder = 4;
-	return {
-		sprite, texture,
-		style(background: string, foreground: string) {
-			const context = image.getContext('2d');
-			if (!context) return;
-			context.clearRect(0, 0, 128, 64);
-			context.fillStyle = background;
-			context.fillRect(4, 4, 120, 56);
-			context.fillStyle = foreground;
-			context.font = 'bold 29px system-ui';
-			context.textAlign = 'center';
-			context.textBaseline = 'middle';
-			context.fillText(text, 64, 34);
-			texture.needsUpdate = true;
-		}
-	};
-}
-
-export function createFovScene(canvas: HTMLCanvasElement) {
+export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
+	const ink = overlay.getContext('2d');
+	if (!ink) throw new Error('Canvas overlay is unavailable');
 	const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
 	if (!context) throw new Error('WebGL 2 is unavailable');
 	const renderer = new WebGLRenderer({ canvas, context });
@@ -67,13 +48,11 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 	const grid = new GridHelper(20, 20);
 	grid.rotation.x = Math.PI / 2;
 	grid.material.vertexColors = false;
-	const axes = new LineSegments(shape(4), new LineBasicMaterial());
-	const east = axisLabel('X · E');
-	const north = axisLabel('Y · N');
-	const originLabel = axisLabel('(0, 0)');
-	const labels = [east, north, originLabel];
+	const measure = groundMeasure(canvas, camera, requestRender);
+	let layers = defaultLayers;
+	let current: Coverage | undefined;
 	const originMarker = new Mesh(new CircleGeometry(1, 24), new MeshBasicMaterial());
-	scene.add(ground, grid, axes, originMarker, ...labels.map(({ sprite }) => sprite));
+	scene.add(ground, grid, originMarker);
 
 	const pole = new Mesh(new CylinderGeometry(1, 1, 1, 12), new MeshBasicMaterial());
 	pole.rotation.x = Math.PI / 2;
@@ -104,6 +83,7 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 	const right = new Vector3(1, 0, 0);
 	let frameRadius = 12;
 	let gridStep = 0;
+	let reference: Coverage | undefined;
 	let preset: View | null = 'orbit';
 	let frame: number | undefined;
 	let width = 0;
@@ -114,7 +94,13 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 		if (frame !== undefined) return;
 		frame = requestAnimationFrame(() => {
 			frame = undefined;
-			if (width > 0 && height > 0) renderer.render(scene, camera);
+			if (width > 0 && height > 0) {
+				renderer.render(scene, camera);
+				if (current && ink) {
+					drawOverlay(ink, camera, width, height, controls.getAzimuthalAngle(),
+						current, layers, measure.point);
+				}
+			}
 		});
 	}
 
@@ -154,19 +140,21 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 		ground.position.z = -step / 300;
 		grid.scale.setScalar(step);
 		grid.position.z = -step / 600;
-		setPoints(axes.geometry, [new Vector3(), new Vector3(step * 2, 0, 0), new Vector3(), new Vector3(0, step * 2, 0)]);
-		east.sprite.position.set(step * 2.25, 0, step * 0.08);
-		north.sprite.position.set(0, step * 2.25, step * 0.08);
-		originLabel.sprite.position.set(-step * 0.45, -step * 0.45, step * 0.08);
-		originLabel.sprite.scale.set(step * 0.85, step * 0.425, 1);
 		originMarker.scale.setScalar(step * 0.06);
-		for (const label of [east, north]) label.sprite.scale.set(step * 0.62, step * 0.31, 1);
 	}
 
-	function setModel(model: Coverage) {
-		const { optics, footprint: coverage, reach } = model;
+	function setLayers(next: Layers) {
+		layers = next;
+		aim.visible = next.axis;
+		measure.enable(next.measure);
+		requestRender();
+	}
+
+	function setModel(model: Coverage, framing: Coverage) {
+		current = model;
+		const { optics, footprint: coverage } = model;
 		const { heightM } = optics;
-		setGrid(groundGridStep(reach));
+		setGrid(groundGridStep(framing.reach));
 		const rays = cameraRays(optics);
 		const origin = new Vector3(0, 0, heightM);
 		const corners = coverage.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0));
@@ -178,7 +166,6 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 		aim.computeLineDistances();
 		right.copy(rays.right);
 
-		modelBounds.setFromPoints([new Vector3(), origin, ...corners]);
 		const markerSize = Math.min(heightM * 0.6, Math.max(0.08, gridStep * 0.42));
 		pole.position.z = heightM / 2;
 		pole.scale.set(markerSize * 0.09, heightM, markerSize * 0.09);
@@ -188,6 +175,15 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 		aim.material.dashSize = gridStep * 0.2;
 		aim.material.gapSize = gridStep * 0.13;
 
+		if (reference === framing) {
+			requestRender();
+			return;
+		}
+		reference = framing;
+		measure.setLimit(gridStep * 10);
+		modelBounds.setFromPoints([new Vector3(), origin, ...framing.footprint.vertices.map(
+			({ eastM, northM }) => new Vector3(eastM, northM, 0)
+		)]);
 		const direction = camera.position.clone().sub(controls.target);
 		modelBounds.getCenter(controls.target);
 		frameRadius = Math.max(0.15, modelBounds.getSize(new Vector3()).length() / 2);
@@ -207,6 +203,9 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 		camera.aspect = width / height;
 		renderer.setPixelRatio(pixelRatio);
 		renderer.setSize(width, height, false);
+		overlay.width = canvas.width;
+		overlay.height = canvas.height;
+		ink?.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 		positionView(camera.position.clone().sub(controls.target), fitDistance() * zoom);
 	}
 
@@ -218,14 +217,12 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 		renderer.setClearColor(color('bg-subtle'));
 		ground.material.color.set(surface);
 		grid.material.color.set(color('border-default'));
-		axes.material.color.set(color('border-strong'));
 		originMarker.material.color.set(color('warning'));
 		pole.material.color.set(color('border-strong'));
 		body.material.color.set(color('text-primary'));
 		lens.material.color.set(color('warning'));
 		aim.material.color.set(color('warning'));
 		for (const material of [faces.material, edges.material, footprint.material]) material.color.set(coverage);
-		for (const label of labels) label.style(surface, color('text-primary'));
 		requestRender();
 	}
 
@@ -251,10 +248,11 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 	const theme = new MutationObserver(applyTheme);
 	theme.observe(document.documentElement, { attributeFilter: ['data-theme'] });
 	applyTheme();
+	setLayers(defaultLayers);
 	resize();
 
 	return {
-		setModel, setView, zoomView, rotateView, requestRender,
+		setModel, setLayers, clearMeasure: measure.clear, setView, zoomView, rotateView, requestRender,
 		dispose() {
 			dimensions.disconnect();
 			theme.disconnect();
@@ -268,10 +266,7 @@ export function createFovScene(canvas: HTMLCanvasElement) {
 					object.material.dispose();
 				}
 			});
-			for (const label of labels) {
-				label.texture.dispose();
-				label.sprite.material.dispose();
-			}
+			measure.dispose();
 			renderer.dispose();
 			renderer.forceContextLoss();
 		}

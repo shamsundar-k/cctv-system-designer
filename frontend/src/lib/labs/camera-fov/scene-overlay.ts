@@ -1,0 +1,138 @@
+import { Vector3, type PerspectiveCamera } from 'three';
+import type { Coverage } from './geometry';
+import type { Layers } from './layers';
+
+type Point = { x: number; y: number };
+type Box = Point & { w: number; h: number };
+const metres = (value: number) => Number(Math.abs(value) < 0.01 ? value.toPrecision(2) : value.toFixed(2)) + ' m';
+
+export function drawOverlay(ctx: CanvasRenderingContext2D, camera: PerspectiveCamera,
+	width: number, height: number, azimuth: number, model: Coverage,
+	layers: Layers, hit: Vector3 | null) {
+	const styles = getComputedStyle(ctx.canvas);
+	const color = (name: string) => styles.getPropertyValue('--color-' + name).trim();
+	const ink = color('text-primary');
+	const muted = color('text-secondary');
+	const paper = color('bg-surface');
+	const accent = color('selected-border');
+	const compass = { x: width - 39, y: 39, w: 62, h: 62 };
+	const occupied: Box[] = [compass];
+	ctx.clearRect(0, 0, width, height);
+	ctx.font = '600 12px system-ui';
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	ctx.lineWidth = 1.2;
+
+	function project(point: Vector3) {
+		const p = point.clone().project(camera);
+		return { x: (1 + p.x) * width / 2, y: (1 - p.y) * height / 2, visible: Math.abs(p.z) <= 1 };
+	}
+	function line(a: Point, b: Point, stroke: string) {
+		ctx.strokeStyle = stroke;
+		ctx.beginPath();
+		ctx.moveTo(a.x, a.y);
+		ctx.lineTo(b.x, b.y);
+		ctx.stroke();
+	}
+	function dot(p: Point, radius: number, fill: string) {
+		ctx.fillStyle = fill;
+		ctx.beginPath();
+		ctx.arc(p.x, p.y, radius, 0, 2 * Math.PI);
+		ctx.fill();
+	}
+	function free({ x, y, w, h }: Box) {
+		return x > w / 2 + 4 && x < width - w / 2 - 4 && y > h / 2 + 4 && y < height - h / 2 - 4
+			&& !occupied.some((b) => 2 * Math.abs(x - b.x) < w + b.w + 8 && 2 * Math.abs(y - b.y) < h + b.h + 8);
+	}
+	function caption(text: string, box: Box, fill = paper, foreground = ink) {
+		occupied.push(box);
+		ctx.fillStyle = fill;
+		ctx.beginPath();
+		ctx.roundRect(box.x - box.w / 2, box.y - box.h / 2, box.w, box.h, 6);
+		ctx.fill();
+		ctx.fillStyle = foreground;
+		ctx.fillText(text, box.x, box.y);
+	}
+
+	const mount = project(new Vector3());
+	const bearing = model.optics.bearingDeg * Math.PI / 180;
+	const along = (d: number) => project(new Vector3(Math.sin(bearing) * d, Math.cos(bearing) * d, 0));
+	function drawMeasurement(hit: Vector3) {
+		const end = project(hit);
+		if (end.visible && mount.visible) {
+			ctx.setLineDash([5, 4]);
+			line(mount, end, ink);
+			ctx.setLineDash([]);
+			dot(end, 5, paper);
+			dot(end, 3.5, accent);
+			const text = metres(hit.length());
+			const w = ctx.measureText(text).width + 18;
+			const x = Math.max(w / 2 + 6, Math.min(width - w / 2 - 6, end.x));
+			const y = end.y < 38 || (x > width - 95 && end.y < 110) ? end.y + 27 : end.y - 27;
+			caption(text, { x, y, w, h: 24 }, ink, paper);
+		}
+	}
+
+	if (layers.dimensions) {
+		const [tl, tr, br, bl] = model.footprint.vertices.map((v) =>
+			project(new Vector3(v.eastM, v.northM, 0)));
+		const centre = along((model.near + model.far) / 2);
+		const housing = project(new Vector3(0, 0, model.optics.heightM));
+		const near = along(model.near);
+		const far = along(model.far);
+		for (const [a, b, span] of [
+			[tl, tr, model.farWidth],
+			[bl, br, model.nearWidth]
+		] as const) {
+			if (!a.visible || !b.visible) continue;
+			const length = Math.hypot(b.x - a.x, b.y - a.y);
+			if (length < 1) continue;
+			const ux = (b.x - a.x) / length;
+			const uy = (b.y - a.y) / length;
+			// Offset in screen pixels so the dimension stays parallel to its projected edge.
+			const sign = (centre.x - a.x) * uy - (centre.y - a.y) * ux >= 0 ? 1 : -1;
+			const nx = -uy * sign;
+			const ny = ux * sign;
+			const at = (t: number, offset: number) => ({
+				x: a.x + ux * t + nx * offset, y: a.y + uy * t + ny * offset
+			});
+			const gap = 12;
+			const head = Math.min(7, length / 3);
+			line(at(0, gap), at(length, gap), ink);
+			for (const t of [0, length]) {
+				line(at(t, 3), at(t, gap + 4), muted);
+				const base = t === 0 ? head : length - head;
+				for (const side of [-1, 1]) line(at(t, gap), at(base, gap + side * head / 2), ink);
+			}
+
+			const label = metres(span) + ' wide';
+			const w = ctx.measureText(label).width + 14;
+			const h = 22;
+			const pad = Math.abs(nx) * w / 2 + Math.abs(ny) * h / 2 + 5;
+			const box = [gap + pad, -pad - 3].flatMap((offset) =>
+				[0, 26, -26, 52, -52, 78, -78].map((shift) => ({
+					...at(length / 2 + shift, offset), w, h
+				}))
+			).find((box) => free(box) && [mount, housing, near, far].every((p) =>
+				Math.abs(box.x - p.x) > w / 2 + 12 || Math.abs(box.y - p.y) > h / 2 + 12));
+			if (!box) continue;
+			caption(label, box);
+		}
+	}
+
+	// The cursor should never cause the rest of the annotations to reflow.
+	if (hit) drawMeasurement(hit);
+	dot(compass, 27, paper);
+	ctx.save();
+	ctx.translate(compass.x, compass.y);
+	ctx.rotate(azimuth);
+	ctx.fillStyle = color('warning');
+	ctx.fillText('N', 0, -17);
+	ctx.beginPath();
+	ctx.moveTo(0, -10);
+	ctx.lineTo(6, 10);
+	ctx.lineTo(0, 6);
+	ctx.lineTo(-6, 10);
+	ctx.fill();
+	ctx.restore();
+}

@@ -3,7 +3,7 @@
 	import type { FovCorner } from './camera-fov';
 	import { anglesAtFocalLength, type Lens } from '#lib/cameras/optics.ts';
 	import { sampleLens } from './sample-lens';
-	import { hasValidInputs, isValidInput, limits, minimumTarget, projectFov, sampleSettings, type FovInputs } from './geometry';
+	import { framingCoverage, hasValidInputs, isValidInput, limits, minimumTarget, projectFov, sampleSettings, type FovInputs } from './geometry';
 
 	const optics = [
 		{ key: 'horizontalFov', label: 'Horizontal FOV (°)' },
@@ -29,6 +29,11 @@
 	const angles = $derived(lens ? anglesAtFocalLength(lens, focalLength) : null);
 	const settings = $derived({ ...inputs, ...angles });
 	const preview = $derived((!lens || angles) && hasValidInputs(settings, angles !== null) ? projectFov(settings) : null);
+	const framing = $derived.by(() => {
+		const wide = lens && anglesAtFocalLength(lens, lens.minFocal);
+		const reference = { ...inputs, ...wide };
+		return hasValidInputs(reference, !!wide) ? framingCoverage(reference) : null;
+	});
 	const metres = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 	const opticsNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 	const minimum = $derived(hasValidInputs(settings, angles !== null) ? minimumTarget(settings.height, settings.verticalFov) : null);
@@ -169,7 +174,7 @@
 		<h2 id="fov-preview" class="text-lg font-bold">Coverage preview</h2>
 		<p class="mb-3 text-sm text-ui-text-secondary">Estimated coverage on level ground without obstructions.</p>
 		{#if preview}
-			<FovScene model={preview} />
+			<FovScene model={preview} framing={framing ?? preview} />
 			<div class="mt-3 overflow-hidden rounded-lg border border-ui-border-default bg-ui-bg-elevated">
 				<table class="w-full table-fixed border-collapse text-sm tabular-nums">
 					<caption class="px-4 py-3 text-left font-bold">Ground coverage</caption>
@@ -177,7 +182,6 @@
 						{#each [
 							['Target distance (far edge)', metres.format(preview.far) + ' m'],
 							['Near edge', metres.format(Math.abs(preview.near)) + (preview.near < -0.005 ? ' m behind mount' : ' m')],
-							['Optical axis ground distance', metres.format(preview.aim) + ' m'],
 							['Downward tilt', metres.format(preview.optics.tiltDownDeg) + '°'],
 							['Horizontal / vertical FOV', opticsNumber.format(preview.optics.hFovDeg) + '° / ' + opticsNumber.format(preview.optics.vFovDeg) + '°'],
 							['Near edge width', metres.format(preview.nearWidth) + ' m'],

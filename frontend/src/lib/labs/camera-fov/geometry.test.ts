@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { calculateGroundFootprint } from './camera-fov.ts';
-import { groundGridStep, hasValidInputs, projectFov, sampleSettings } from './geometry.ts';
+import { framingCoverage, groundGridStep, hasValidInputs, projectFov, sampleSettings } from './geometry.ts';
 import { anglesAtFocalLength, hasUsableLens, type Lens } from '#lib/cameras/optics.ts';
 import { sampleLens } from './sample-lens.ts';
 
@@ -109,6 +109,19 @@ test('rejects unreachable targets and permits the straight-down boundary', () =>
 	nearEqual(result.optics.tiltDownDeg, 90);
 	nearEqual(result.aim, 0);
 	nearEqual(result.near, -4);
+});
+
+test('wide framing covers the sample zoom range including close targets', () => {
+	for (const targetDistance of [1, 30, 1000]) {
+		const settings = { ...sampleSettings, targetDistance };
+		const frame = framingCoverage(settings);
+		assert.ok(frame);
+		const step = groundGridStep(frame.reach);
+		for (const focal of [2.8, 4, 6, 8, 12]) {
+			const model = projectFov({ ...settings, ...anglesAtFocalLength(sampleLens, focal) });
+			if (model) assert.ok(model.reach <= step * 10);
+		}
+	}
 });
 
 test('auto grid contains the full footprint at any bearing beyond the old limit', () => {
