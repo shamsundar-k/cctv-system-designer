@@ -3,10 +3,12 @@
 	import { cameraDistanceMarks } from './camera-view';
 	import { readPlacement, windowBounds, type Placement, type WindowMode } from './camera-window';
 	import type { Coverage } from './geometry';
+	import type { SubjectBounds } from './subject-bounds';
 
-	let { visible = $bindable(), preview = $bindable(), width, height, ratio, ready, model, empty }: {
+	let { visible = $bindable(), preview = $bindable(), width, height, ratio, ready, model, subjectBounds, empty }: {
 		visible: boolean; preview: HTMLCanvasElement | undefined;
-		width: number; height: number; ratio: number; ready: boolean; model: Coverage | null; empty: boolean;
+		width: number; height: number; ratio: number; ready: boolean; model: Coverage | null;
+		subjectBounds: SubjectBounds | null; empty: boolean;
 	} = $props();
 
 	const key = 'camera-fov.window.v1';
@@ -131,6 +133,11 @@
 					{#if ready && model}
 						<div class="relative overflow-hidden" style:aspect-ratio={ratio} style:width={box.imageWidth + 'px'}>
 							<canvas bind:this={preview} class="absolute inset-0 h-full w-full" aria-label="Simulated image from the installed camera"></canvas>
+							{#if subjectBounds}
+								<div role="img" aria-label="Selected person outline" class="subject-bounds pointer-events-none absolute"
+									style:left={subjectBounds.left * 100 + '%'} style:top={subjectBounds.top * 100 + '%'}
+									style:width={subjectBounds.width * 100 + '%'} style:height={subjectBounds.height * 100 + '%'}></div>
+							{/if}
 							{#if distanceMarks.length}
 								<div class="pointer-events-none absolute inset-0" aria-label="Ground distances from the mount">
 									{#each distanceMarks as mark (mark.distance)}
@@ -170,6 +177,10 @@
 {/if}
 
 <style>
+	.subject-bounds {
+		outline: 1px solid var(--color-selected-border);
+		box-shadow: 0 0 0 2px var(--color-bg-elevated);
+	}
 	.crosshair::before, .crosshair::after {
 		content: '';
 		position: absolute;

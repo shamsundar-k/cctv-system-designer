@@ -204,7 +204,7 @@
 {/snippet}
 
 <FovScene model={preview} framing={framing ?? preview} {panel} {zones} {highlightedDori}
-	doriAvailable={recordingWidth !== null} bind:showDori />
+	{recordingWidth} bind:showDori />
 
 {#if preview}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the readings on narrow screens.) -->

@@ -29,6 +29,19 @@ export function validThresholds(thresholds: (number | undefined)[]): thresholds 
 	);
 }
 
+export function groundPixelDensity(coverage: Coverage, widthPx: number | null, east: number, north: number) {
+	if (widthPx === null || !Number.isFinite(widthPx) || widthPx <= 0) return null;
+	const { near, far, nearWidth, farWidth, optics } = coverage;
+	const bearing = optics.bearingDeg * Math.PI / 180;
+	const along = east * Math.sin(bearing) + north * Math.cos(bearing);
+	const across = east * Math.cos(bearing) - north * Math.sin(bearing);
+	const fraction = (along - near) / (far - near);
+	if (!Number.isFinite(fraction) || fraction < -1e-9 || fraction > 1 + 1e-9) return null;
+	const width = nearWidth + (farWidth - nearWidth) * Math.max(0, Math.min(1, fraction));
+	if (Math.abs(across) > width / 2 + 1e-9 * Math.max(1, width)) return null;
+	return widthPx / width;
+}
+
 export function doriZones(coverage: Coverage, widthPx: number, thresholds: number[]): DoriZone[] {
 	const { nearWidth, farWidth, near, far } = coverage;
 	const widthChange = farWidth - nearWidth;

@@ -9,11 +9,12 @@ import { createCameraModel } from './camera-model';
 import { cameraViewLayer, configureCameraView } from './camera-view';
 import { createPeopleEditor, type EditorState } from './people-editor';
 import { cameraRays } from './camera-fov';
-import { groundGridStep, sameFraming, type Coverage } from './geometry';
+import { groundGridStep, nearBlindArea, sameFraming, type Coverage } from './geometry';
 
 import { groundMeasure } from './ground-measure';
 import { defaultLayers, type Layers } from './layers';
 import { drawOverlay } from './scene-overlay';
+import { projectSubjectBounds, type SubjectBounds } from './subject-bounds';
 import { doriLevels, hasDoriBand, type DoriLevelName, type DoriZone } from './dori';
 
 export type View = 'orbit' | 'top';
@@ -68,7 +69,8 @@ function setPoints(geometry: BufferGeometry, points: Vector3[]) {
 	geometry.computeBoundingSphere();
 }
 
-export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement, updateEditor: (state: EditorState) => void) {
+export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement,
+	updateEditor: (state: EditorState, subjectBounds: SubjectBounds | null) => void) {
 	const ink = overlay.getContext('2d');
 	if (!ink) throw new Error('Canvas overlay is unavailable');
 	const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
@@ -128,6 +130,13 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	const footprint = new Mesh(shape(4, [0, 1, 2, 0, 2, 3]),
 		new MeshBasicMaterial({ transparent: true, opacity: 0.29, side: DoubleSide, depthWrite: false,
 			polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+	const blindArea = new Mesh(shape(4, [0, 1, 2, 0, 2, 3]),
+		new MeshBasicMaterial({ transparent: true, opacity: 0.15, side: DoubleSide, depthWrite: false,
+			polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+	const blindEdge = new Line(shape(5), new LineDashedMaterial({ transparent: true, opacity: 0.8, depthWrite: false }));
+	blindArea.visible = blindEdge.visible = false;
+	blindArea.renderOrder = 1;
+	blindEdge.renderOrder = 4;
 	const aim = new Line(shape(2), new LineDashedMaterial({ transparent: true, depthWrite: false }));
 	const doriBands = doriLevels.map(() => {
 		const band = new Mesh(shape(4, [0, 1, 2, 0, 2, 3]), new MeshBasicMaterial({
@@ -139,9 +148,10 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		return band;
 	});
 	let highlightedDori: DoriLevelName | null = null;
+	let recordingWidth: number | null = null;
 	footprint.renderOrder = 1;
 	aim.renderOrder = 4;
-	scene.add(device.group, ...frustum, footprint, ...doriBands, aim);
+	scene.add(device.group, ...frustum, footprint, blindArea, blindEdge, ...doriBands, aim);
 
 	const modelBounds = new Box3();
 	let frameRadius = 12;
@@ -190,10 +200,11 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 				lower.material.opacity = 0.18 + 0.22 * elevation;
 				if (current && preview) drawPreview(preview);
 				renderer.render(scene, camera);
-				updateEditor(editor.state());
+				const subject = editor.selectedPerson;
+				updateEditor(editor.state(), current && preview && subject ? projectSubjectBounds(subject, installed) : null);
 				if (current && ink) {
 					drawOverlay(ink, camera, width, height, controls.getAzimuthalAngle(),
-						current, layers, measure.point, editor.wallStart);
+						current, layers, measure.point, editor.wallStart, layers.measure && !measure.picking ? recordingWidth : null);
 				}
 			}
 		});
@@ -270,6 +281,11 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		highlightDori(highlightedDori);
 	}
 
+	function setRecordingWidth(pixels: number | null) {
+		recordingWidth = pixels;
+		requestRender();
+	}
+
 	function highlightDori(level: DoriLevelName | null) {
 		highlightedDori = level;
 		const focus = doriLevels.findIndex((item, index) => item.name === level && doriBands[index].visible);
@@ -290,6 +306,17 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		const corners = coverage.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0));
 		const aimDistance = heightM / -rays.forward.z;
 		setPoints(footprint.geometry, corners);
+		const blindCorners = nearBlindArea(model);
+		blindArea.visible = blindEdge.visible = !!blindCorners;
+		if (blindCorners) {
+			const points = blindCorners.map(({ eastM, northM }) => new Vector3(eastM, northM, 0));
+			setPoints(blindArea.geometry, points);
+			setPoints(blindEdge.geometry, [...points, points[0]]);
+			const dash = Math.min(gridStep * 0.2, model.near / 4);
+			blindEdge.material.dashSize = dash;
+			blindEdge.material.gapSize = dash * 0.65;
+			blindEdge.computeLineDistances();
+		}
 		// The pole remains the survey origin for every ground point.
 		const lens = device.place(origin, rays, Math.min(heightM * 0.3, gridStep * 0.29));
 		const vertices = [lens, ...corners];
@@ -340,6 +367,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		for (const part of [upper, upperEdges]) part.material.color.set(color('info'));
 		for (const part of [lower, lowerEdges]) part.material.color.set(color('warning'));
 		for (const part of [footprint, groundEdges]) part.material.color.set(color('success'));
+		for (const part of [blindArea, blindEdge]) part.material.color.set(color('error'));
 		doriBands.forEach((band, index) => band.material.color.set(color(doriLevels[index].color)));
 		sides.material.color.set(color('text-secondary'));
 		requestRender();
@@ -373,7 +401,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	return {
 		editor,
 		movePlacement: measure.move, confirmPlacement: measure.confirm,
-		setModel, setLayers, setDori, highlightDori, setView, setPreview, zoomView, rotateView, requestRender,
+		setModel, setLayers, setDori, highlightDori, setRecordingWidth, setView, setPreview, zoomView, rotateView, requestRender,
 		dispose() {
 			dimensions.disconnect();
 			theme.disconnect();

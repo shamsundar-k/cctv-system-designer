@@ -6,7 +6,7 @@ Scope is limited to `/admin/lab/camera-fov`. The 3D scene remains the primary wo
 
 Implement one numbered item unless a group is requested, verify the result and show it for review. Pause for feedback. Check the box only after acceptance, then move to the next item.
 
-Steps 01–06, 08–17, 19, 20, 22 and 24 are approved. Steps 07, 18, 21 and 23 were removed. Steps 25 and 32 are ready for review together. Steps 26 and 27 are also ready for review together.
+Steps 01–06, 08–17, 19, 20, 22, 24–28 and 31–33 are approved. Steps 07, 18, 21, 23, 29, 30 and 34 were removed.
 
 ## A. Workspace
 
@@ -42,16 +42,13 @@ Steps 01–06, 08–17, 19, 20, 22 and 24 are approved. Steps 07, 18, 21 and 23 
 
 ## E. Camera analysis and aiming
 
-- [ ] **25. Use the camera model’s recording resolution.** Select a camera model and verify that its catalog resolution drives DORI estimates while the camera preview framing stays fixed.
-- [ ] **26. Toggle distance markings in the camera image.** Use the ruler button in Camera view to show horizontal ground distances from the mount. Verify the labels stay within the image when the window is resized.
-- [ ] **27. Toggle a centre crosshair in the camera image.** Use the crosshair button in Camera view to show the optical centre. Verify it stays centred as the window is resized and can be toggled independently of the distance markers.
-- [ ] **28. Show selected subject bounds.** Clip the outline at the image edges.
-- [ ] **29. Report projected subject height.** Source pixel counts remain stable when the preview window is resized.
-- [ ] **30. Report subject visibility.** Distinguish full, partial and out-of-frame subjects, including head visibility.
-- [ ] **31. Report local pixel density.** Verify pixels per metre against a known reference width.
-- [ ] **32. Show configurable DORI zones.** Verify the colour bands in the 3D ground footprint and the estimated distances in the existing single-row readings strip.
-- [ ] **33. Show the near blind area.** Verify its boundary against the near ground edge.
-- [ ] **34. Add manual tilt.** Recalculate ground coverage and handle views that include the horizon.
+- [x] **25. Use the camera model’s recording resolution.** Select a camera model and verify that its catalog resolution drives DORI estimates while the camera preview framing stays fixed.
+- [x] **26. Toggle distance markings in the camera image.** Use the ruler button in Camera view to show horizontal ground distances from the mount. Verify the labels stay within the image when the window is resized.
+- [x] **27. Toggle a centre crosshair in the camera image.** Use the crosshair button in Camera view to show the optical centre. Verify it stays centred as the window is resized and can be toggled independently of the distance markers.
+- [x] **28. Show selected subject bounds.** Select a person and check the outline in the 2D camera preview. Verify that it follows the selection, clips to the image edges, and disappears when the person is outside the frame.
+- [x] **31. Report local pixel density.** Hover over or tap a ground point inside the 3D footprint. Confirm that Measure distance shows pixels per metre from the camera model’s recording width and shows distance alone outside coverage.
+- [x] **32. Show configurable DORI zones.** Verify the colour bands in the 3D ground footprint and the estimated distances in the existing single-row readings strip.
+- [x] **33. Show the near blind area.** Check that the dashed 3D ground strip joins the mount line to the near edge of the footprint and disappears when the camera covers the ground at the mount.
 - [ ] **35. Aim at a selected point.** Centre the specified position and height in the image.
 - [ ] **36. Fit a standing person.** Verify head and feet fit or explain why the selected optics cannot fit them.
 

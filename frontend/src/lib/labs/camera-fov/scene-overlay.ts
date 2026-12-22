@@ -1,14 +1,16 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import type { Coverage } from './geometry';
 import type { Layers } from './layers';
+import { groundPixelDensity } from './dori';
 
 type Point = { x: number; y: number };
 type Box = Point & { w: number; h: number };
 const metres = (value: number) => Number(Math.abs(value) < 0.01 ? value.toPrecision(2) : value.toFixed(2)) + ' m';
+const densityFormat = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 });
 
 export function drawOverlay(ctx: CanvasRenderingContext2D, camera: PerspectiveCamera,
 	width: number, height: number, azimuth: number, model: Coverage,
-	layers: Layers, hit: Vector3 | null, wallStart: Vector3 | null) {
+	layers: Layers, hit: Vector3 | null, wallStart: Vector3 | null, recordingWidth: number | null) {
 	const styles = getComputedStyle(ctx.canvas);
 	const color = (name: string) => styles.getPropertyValue('--color-' + name).trim();
 	const ink = color('text-primary');
@@ -65,10 +67,11 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: PerspectiveCa
 			ctx.setLineDash([]);
 			dot(end, 5, paper);
 			dot(end, 3.5, accent);
-			const text = metres(hit.length());
+			const density = groundPixelDensity(model, recordingWidth, hit.x, hit.y);
+			const text = metres(hit.length()) + (density === null ? '' : ` · ${densityFormat.format(density)} px/m`);
 			const w = ctx.measureText(text).width + 18;
 			const x = Math.max(w / 2 + 6, Math.min(width - w / 2 - 6, end.x));
-			const y = end.y < 38 || (x > width - 95 && end.y < 110) ? end.y + 27 : end.y - 27;
+			const y = end.y < 38 || (x > width - w / 2 - 74 && end.y < 110) ? end.y + 27 : end.y - 27;
 			caption(text, { x, y, w, h: 24 }, ink, paper);
 		}
 	}

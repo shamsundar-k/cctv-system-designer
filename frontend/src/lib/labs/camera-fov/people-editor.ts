@@ -128,6 +128,7 @@ export function createPeopleEditor(canvas: HTMLCanvasElement, camera: Perspectiv
 	return {
 		group, cancel,
 		get wallStart() { return wallStart; },
+		get selectedPerson() { return selected?.kind === 'person' ? selected.mesh : null; },
 		state(): EditorState {
 			const object = selected;
 			const feet = object && project(object.mesh.position);

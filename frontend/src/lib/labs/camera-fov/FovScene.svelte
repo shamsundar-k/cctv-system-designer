@@ -6,13 +6,15 @@
 	import { defaultLayers, layerNames, type Layers } from './layers';
 	import type { createFovScene } from './fov-scene';
 	import type { EditorState, ModelKind } from './people-editor';
+	import type { SubjectBounds } from './subject-bounds';
 	import type { DoriLevelName, DoriZone } from './dori';
-	import { groundGridStep, type Coverage } from './geometry';
+	import { groundGridStep, nearBlindArea, type Coverage } from './geometry';
 
-	let { model, framing, panel, zones, highlightedDori, doriAvailable, showDori = $bindable() }: {
+	let { model, framing, panel, zones, highlightedDori, recordingWidth, showDori = $bindable() }: {
 		model: Coverage | null; framing: Coverage | null; panel: Snippet; zones: DoriZone[];
-		highlightedDori: DoriLevelName | null; doriAvailable: boolean; showDori: boolean;
+		highlightedDori: DoriLevelName | null; recordingWidth: number | null; showDori: boolean;
 	} = $props();
+	const doriAvailable = $derived(recordingWidth !== null);
 	let canvas: HTMLCanvasElement;
 	let overlay: HTMLCanvasElement;
 	let preview = $state<HTMLCanvasElement>();
@@ -28,6 +30,7 @@
 	let ready = $derived(status === 'ready');
 	let placing = $state<ModelKind | 'move' | null>(null);
 	let editor = $state.raw<EditorState>({ selection: null, dragging: false, models: [] });
+	let subjectBounds = $state.raw<SubjectBounds | null>(null);
 	const gridStep = $derived(framing && groundGridStep(framing.reach));
 	const guideId = $props.id();
 	const addObjectsId = guideId + '-add-objects';
@@ -48,7 +51,10 @@
 		};
 		import('./fov-scene').then(({ createFovScene }) => {
 			if (!mounted) return;
-			viewer = createFovScene(viewport, overlay, state => { editor = state; });
+			viewer = createFovScene(viewport, overlay, (state, bounds) => {
+				editor = state;
+				subjectBounds = bounds;
+			});
 			viewport.addEventListener('webglcontextlost', onLost);
 			viewport.addEventListener('webglcontextrestored', onRestored);
 			status = 'ready';
@@ -74,6 +80,10 @@
 
 	$effect(() => {
 		viewer?.setDori(model, zones);
+	});
+
+	$effect(() => {
+		viewer?.setRecordingWidth(recordingWidth);
 	});
 
 	$effect(() => {
@@ -237,7 +247,7 @@
 				</div>
 			{/if}
 			<CameraWindow bind:visible bind:preview width={viewportWidth} height={viewportHeight}
-				ratio={model ? imageAspect(model.optics) : 16 / 9} {ready} {model} empty={!editor.models.length} />
+				ratio={model ? imageAspect(model.optics) : 16 / 9} {ready} {model} {subjectBounds} empty={!editor.models.length} />
 		</div>
 	</div>
 	<div hidden={unavailable} id={guideId} class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ui-border-subtle px-3 py-2.5 text-xs text-ui-text-secondary">
@@ -249,6 +259,9 @@
 		<span class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-ui-info"></span>Upper plane</span>
 		<span class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-ui-warning"></span>Lower plane</span>
 		<span class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-ui-success"></span>Ground footprint</span>
+		{#if model && nearBlindArea(model)}
+			<span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed border-ui-error"></span>Near blind area</span>
+		{/if}
 		{#if layers.axis}
 			<span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed border-ui-text-primary"></span>Optical axis</span>
 		{/if}

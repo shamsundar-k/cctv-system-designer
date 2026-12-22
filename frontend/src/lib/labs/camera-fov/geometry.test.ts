@@ -1,11 +1,28 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { calculateGroundFootprint } from './camera-fov.ts';
-import { framingCoverage, groundGridStep, hasValidInputs, projectFov, sameFraming, sampleSettings } from './geometry.ts';
+import { framingCoverage, groundGridStep, hasValidInputs, nearBlindArea, projectFov, sameFraming, sampleSettings } from './geometry.ts';
 import { anglesAtFocalLength, hasUsableLens, type Lens } from '#lib/cameras/optics.ts';
 import { sampleLens } from './sample-lens.ts';
 
 const example = { heightM: 4, bearingDeg: 0, tiltDownDeg: 30, hFovDeg: 60, vFovDeg: 40 };
+
+test('the near blind area joins the mount line to the exact near edge at different bearings', () => {
+	for (const direction of [0, 90, 237]) {
+		const model = projectFov({ ...sampleSettings, direction });
+		assert.ok(model);
+		const corners = nearBlindArea(model);
+		assert.ok(corners);
+		assert.deepEqual(corners.slice(2), model.footprint.vertices.slice(2));
+		const bearing = direction * Math.PI / 180;
+		for (const point of corners.slice(0, 2)) {
+			assert.ok(Math.abs(point.eastM * Math.sin(bearing) + point.northM * Math.cos(bearing)) < 1e-8);
+		}
+	}
+	const steep = projectFov({ ...sampleSettings, targetDistance: 5 });
+	assert.ok(steep && steep.near < 0);
+	assert.equal(nearBlindArea(steep), null);
+});
 
 function nearEqual(actual: number, expected: number, tolerance = 1e-9) {
 	assert.ok(Math.abs(actual - expected) < tolerance, `Expected ${actual} to be within ${tolerance} of ${expected}`);

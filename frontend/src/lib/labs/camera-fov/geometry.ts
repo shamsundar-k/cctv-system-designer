@@ -79,6 +79,18 @@ export function projectFov(settings: Settings) {
 
 export type Coverage = NonNullable<ReturnType<typeof projectFov>>;
 
+export function nearBlindArea(model: Coverage) {
+	if (model.near <= 1e-8) return null;
+	const [farLeft, farRight, nearRight, nearLeft] = model.footprint.vertices;
+	const fraction = model.near / (model.far - model.near);
+	// Extend the two horizontal FOV limits back to the line through the mount.
+	const atMount = (near: typeof nearLeft, far: typeof farLeft) => ({
+		eastM: near.eastM - (far.eastM - near.eastM) * fraction,
+		northM: near.northM - (far.northM - near.northM) * fraction
+	});
+	return [atMount(nearLeft, farLeft), atMount(nearRight, farRight), nearRight, nearLeft];
+}
+
 // Rotating the footprint changes its axis-aligned bounds, but not the scene scale.
 export function sameFraming(a: Coverage | undefined, b: Coverage) {
 	return a === b || (a?.far === b.far && a.optics.heightM === b.optics.heightM
