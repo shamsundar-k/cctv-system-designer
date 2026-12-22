@@ -42,6 +42,7 @@ export function cameraRays({ bearingDeg, tiltDownDeg, hFovDeg, vFovDeg }: Camera
 	return {
 		forward,
 		right,
+		up,
 		corners: corners.map(({ id, horizontal, vertical }) => ({
 			id,
 			direction: forward.clone().addScaledVector(right, horizontal * halfWidth)

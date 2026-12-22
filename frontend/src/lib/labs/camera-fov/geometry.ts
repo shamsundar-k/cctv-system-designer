@@ -17,7 +17,7 @@ export const sampleSettings: Settings = {
 	verticalFov: 55,
 	height: 4,
 	targetDistance: 30,
-	direction: 25
+	direction: 0
 };
 
 export function isValidInput(field: Field, value: number | undefined): value is number {
@@ -78,6 +78,12 @@ export function projectFov(settings: Settings) {
 }
 
 export type Coverage = NonNullable<ReturnType<typeof projectFov>>;
+
+// Rotating the footprint changes its axis-aligned bounds, but not the scene scale.
+export function sameFraming(a: Coverage | undefined, b: Coverage) {
+	return a === b || (a?.far === b.far && a.optics.heightM === b.optics.heightM
+		&& a.optics.hFovDeg === b.optics.hFovDeg && a.optics.vFovDeg === b.optics.vFovDeg);
+}
 
 // Keep a single framing reference across the zoom range, even if the widest
 // vertical angle would require tilting past straight down at a close target.

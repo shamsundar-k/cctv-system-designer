@@ -173,8 +173,10 @@
 	<section class="min-w-0" aria-labelledby="fov-preview">
 		<h2 id="fov-preview" class="text-lg font-bold">Coverage preview</h2>
 		<p class="mb-3 text-sm text-ui-text-secondary">Estimated coverage on level ground without obstructions.</p>
-		{#if preview}
+		<div hidden={!preview}>
 			<FovScene model={preview} framing={framing ?? preview} />
+		</div>
+		{#if preview}
 			<div class="mt-3 overflow-hidden rounded-lg border border-ui-border-default bg-ui-bg-elevated">
 				<table class="w-full table-fixed border-collapse text-sm tabular-nums">
 					<caption class="px-4 py-3 text-left font-bold">Ground coverage</caption>

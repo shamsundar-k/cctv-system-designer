@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { calculateGroundFootprint } from './camera-fov.ts';
-import { framingCoverage, groundGridStep, hasValidInputs, projectFov, sampleSettings } from './geometry.ts';
+import { framingCoverage, groundGridStep, hasValidInputs, projectFov, sameFraming, sampleSettings } from './geometry.ts';
 import { anglesAtFocalLength, hasUsableLens, type Lens } from '#lib/cameras/optics.ts';
 import { sampleLens } from './sample-lens.ts';
 
@@ -109,6 +109,17 @@ test('rejects unreachable targets and permits the straight-down boundary', () =>
 	nearEqual(result.optics.tiltDownDeg, 90);
 	nearEqual(result.aim, 0);
 	nearEqual(result.near, -4);
+});
+
+test('starts facing north and preserves framing through bearing changes', () => {
+	const north = framingCoverage(sampleSettings)!;
+	assert.equal(north.optics.bearingDeg, 0);
+	assert.equal(sameFraming(undefined, north), false);
+	for (const direction of [1, 45, 90, 180, 270, 359.9, 360]) {
+		const rotated = framingCoverage({ ...sampleSettings, direction })!;
+		assert.ok(sameFraming(north, rotated));
+	}
+	assert.equal(sameFraming(north, framingCoverage({ ...sampleSettings, targetDistance: 50 })!), false);
 });
 
 test('wide framing covers the sample zoom range including close targets', () => {

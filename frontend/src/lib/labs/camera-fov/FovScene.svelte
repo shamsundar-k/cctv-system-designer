@@ -4,7 +4,7 @@
 	import type { createFovScene } from './fov-scene';
 	import { groundGridStep, type Coverage } from './geometry';
 
-	let { model, framing }: { model: Coverage; framing: Coverage } = $props();
+	let { model, framing }: { model: Coverage | null; framing: Coverage | null } = $props();
 	let canvas: HTMLCanvasElement;
 	let overlay: HTMLCanvasElement;
 	let layers = $state({ ...defaultLayers });
@@ -12,7 +12,7 @@
 	let viewer = $state.raw<ReturnType<typeof createFovScene>>();
 	let status = $state<'loading' | 'ready' | 'unavailable' | 'lost'>('loading');
 	let ready = $derived(status === 'ready');
-	const gridStep = $derived(groundGridStep(framing.reach));
+	const gridStep = $derived(framing && groundGridStep(framing.reach));
 	const guideId = $props.id();
 	const controlsClass = 'min-h-9 rounded-md border border-ui-border-default px-2.5 text-xs font-semibold hover:bg-ui-interactive-hover disabled:bg-ui-disabled-bg disabled:text-ui-disabled-text';
 
@@ -45,7 +45,7 @@
 	});
 
 	$effect(() => {
-		if (ready) viewer?.setModel(model, framing);
+		if (ready && model && framing) viewer?.setModel(model, framing);
 	});
 
 	$effect(() => {
@@ -83,7 +83,6 @@
 		<div class="flex flex-wrap gap-1.5" role="group" aria-label="3D viewpoint">
 			<button type="button" class={controlsClass} disabled={!ready} onclick={() => viewer?.setView('orbit')}>Reset view</button>
 			<button type="button" class={controlsClass} disabled={!ready} onclick={() => viewer?.setView('top')}>Top</button>
-			<button type="button" class={controlsClass} disabled={!ready} onclick={() => viewer?.setView('side')}>Side</button>
 		</div>
 		<div class="flex gap-1.5" role="group" aria-label="3D zoom">
 			<button type="button" class={controlsClass} aria-label="Zoom out" disabled={!ready} onclick={() => viewer?.zoomView(1.25)}>−</button>
@@ -113,8 +112,13 @@
 	<div id={guideId} class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ui-border-subtle px-3 py-2.5 text-xs text-ui-text-secondary">
 		<span>Drag or use arrow keys to orbit. Use the zoom buttons or pinch.</span>
 		{#if layers.measure}<span>Hover or tap to measure from the mount. Press Esc to clear.</span>{/if}
-		<span>{Number(gridStep.toPrecision(4))} m per grid cell</span>
-		{#if layers.axis}<span>Orange dashes · Optical axis</span>{/if}
+		{#if gridStep}<span>{Number(gridStep.toPrecision(4))} m per grid cell</span>{/if}
+		<span class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-ui-info"></span>Upper plane</span>
+		<span class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-ui-warning"></span>Lower plane</span>
+		<span class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-ui-success"></span>Ground footprint</span>
+		{#if layers.axis}
+			<span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed border-ui-text-primary"></span>Optical axis</span>
+		{/if}
 	</div>
 </section>
 

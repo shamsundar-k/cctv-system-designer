@@ -1,18 +1,19 @@
 import {
-	Box3, BoxGeometry, BufferGeometry, CircleGeometry, CylinderGeometry, DoubleSide,
-	Float32BufferAttribute, GridHelper, Group, Line, LineBasicMaterial, LineDashedMaterial,
+	Box3, BufferGeometry, CircleGeometry, DoubleSide,
+	Float32BufferAttribute, GridHelper, Line, LineBasicMaterial, LineDashedMaterial,
 	LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene,
 	Vector3, WebGLRenderer
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createCameraModel } from './camera-model';
 import { cameraRays } from './camera-fov';
-import { groundGridStep, type Coverage } from './geometry';
+import { groundGridStep, sameFraming, type Coverage } from './geometry';
 
 import { groundMeasure } from './ground-measure';
 import { defaultLayers, type Layers } from './layers';
 import { drawOverlay } from './scene-overlay';
 
-export type View = 'orbit' | 'top' | 'side';
+export type View = 'orbit' | 'top';
 const upright = new Vector3(0, 0, 1);
 const orbitDirection = new Vector3(1, -0.95, 0.85);
 
@@ -54,33 +55,38 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	const originMarker = new Mesh(new CircleGeometry(1, 24), new MeshBasicMaterial());
 	scene.add(ground, grid, originMarker);
 
-	const pole = new Mesh(new CylinderGeometry(1, 1, 1, 12), new MeshBasicMaterial());
-	pole.rotation.x = Math.PI / 2;
-	const body = new Mesh(new BoxGeometry(1, 0.58, 0.7), new MeshBasicMaterial());
-	body.position.z = -0.58;
-	const lens = new Mesh(new CylinderGeometry(0.24, 0.27, 0.24, 16), new MeshBasicMaterial());
-	lens.rotation.x = Math.PI / 2;
-	lens.position.z = -0.12;
-	const housing = new Group();
-	housing.add(body, lens);
-
-	const faces = new Mesh(shape(5, [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1]),
-		new MeshBasicMaterial({ transparent: true, opacity: 0.14, side: DoubleSide, depthWrite: false }));
-	const edges = new LineSegments(shape(5, [0, 1, 0, 2, 0, 3, 0, 4, 1, 2, 2, 3, 3, 4, 4, 1]),
-		new LineBasicMaterial({ transparent: true, opacity: 0.9 }));
+	const device = createCameraModel();
+	function plane(indices: number[], opacity: number) {
+		const mesh = new Mesh(shape(5, indices), new MeshBasicMaterial({
+			transparent: true, opacity, side: DoubleSide, depthWrite: false
+		}));
+		mesh.renderOrder = 2;
+		return mesh;
+	}
+	function outline(indices: number[]) {
+		const lines = new LineSegments(shape(5, indices), new LineBasicMaterial({
+			transparent: true, opacity: 0.95, depthWrite: false
+		}));
+		lines.renderOrder = 3;
+		return lines;
+	}
+	// Vertices are lens, far left, far right, near right, near left.
+	const upper = plane([0, 1, 2], 0.2);
+	const lower = plane([0, 3, 4], 0.38);
+	const sides = plane([0, 2, 3, 0, 4, 1], 0.065);
+	const upperEdges = outline([0, 1, 1, 2, 2, 0]);
+	const lowerEdges = outline([0, 3, 3, 4, 4, 0]);
+	const groundEdges = outline([1, 4, 2, 3]);
+	const frustum = [upper, lower, sides, upperEdges, lowerEdges, groundEdges];
 	const footprint = new Mesh(shape(4, [0, 1, 2, 0, 2, 3]),
-		new MeshBasicMaterial({ transparent: true, opacity: 0.35, side: DoubleSide, depthWrite: false,
+		new MeshBasicMaterial({ transparent: true, opacity: 0.29, side: DoubleSide, depthWrite: false,
 			polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-	const aim = new Line(shape(2), new LineDashedMaterial());
+	const aim = new Line(shape(2), new LineDashedMaterial({ transparent: true, depthWrite: false }));
 	footprint.renderOrder = 1;
-	faces.renderOrder = 2;
-	edges.renderOrder = 3;
-	const subject = new Group();
-	subject.add(pole, housing, faces, edges, footprint, aim);
-	scene.add(subject);
+	aim.renderOrder = 4;
+	scene.add(device.group, ...frustum, footprint, aim);
 
 	const modelBounds = new Box3();
-	const right = new Vector3(1, 0, 0);
 	let frameRadius = 12;
 	let gridStep = 0;
 	let reference: Coverage | undefined;
@@ -95,6 +101,10 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		frame = requestAnimationFrame(() => {
 			frame = undefined;
 			if (width > 0 && height > 0) {
+				// Keep the footprint easy to read when looking straight down.
+				const elevation = Math.sin(controls.getPolarAngle());
+				upper.material.opacity = 0.04 + 0.18 * elevation;
+				lower.material.opacity = 0.18 + 0.22 * elevation;
 				renderer.render(scene, camera);
 				if (current && ink) {
 					drawOverlay(ink, camera, width, height, controls.getAzimuthalAngle(),
@@ -123,13 +133,18 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 
 	function setView(view: View) {
 		preset = view;
-		if (view === 'orbit') {
-			positionView(orbitDirection, fitDistance());
-			return;
-		}
+		fitView();
+	}
 
-		const direction = view === 'top' ? new Vector3(0, -0.001, 1)
-			: right.clone().addScaledVector(upright, 0.07);
+	function fitView() {
+		if (!reference) return;
+		const direction = preset === 'orbit' ? orbitDirection : preset === 'top'
+			? new Vector3(0, -0.001, 1) : camera.position.clone().sub(controls.target);
+		modelBounds.setFromPoints([new Vector3(), new Vector3(0, 0, reference.optics.heightM),
+			...reference.footprint.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0))
+		]);
+		modelBounds.getCenter(controls.target);
+		frameRadius = Math.max(0.15, modelBounds.getSize(new Vector3()).length() / 2);
 		positionView(direction, fitDistance());
 	}
 
@@ -160,35 +175,24 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		const corners = coverage.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0));
 		const aimDistance = heightM / -rays.forward.z;
 		setPoints(footprint.geometry, corners);
-		setPoints(faces.geometry, [origin, ...corners]);
-		setPoints(edges.geometry, [origin, ...corners]);
-		setPoints(aim.geometry, [origin, origin.clone().addScaledVector(rays.forward, aimDistance)]);
+		// The pole remains the survey origin for every ground point.
+		const lens = device.place(origin, rays, Math.min(heightM * 0.3, gridStep * 0.29));
+		const vertices = [lens, ...corners];
+		for (const part of frustum) setPoints(part.geometry, vertices);
+		setPoints(aim.geometry, [lens, origin.clone().addScaledVector(rays.forward, aimDistance)]);
 		aim.computeLineDistances();
-		right.copy(rays.right);
 
-		const markerSize = Math.min(heightM * 0.6, Math.max(0.08, gridStep * 0.42));
-		pole.position.z = heightM / 2;
-		pole.scale.set(markerSize * 0.09, heightM, markerSize * 0.09);
-		housing.position.copy(origin);
-		housing.quaternion.setFromUnitVectors(upright, rays.forward);
-		housing.scale.setScalar(markerSize);
 		aim.material.dashSize = gridStep * 0.2;
 		aim.material.gapSize = gridStep * 0.13;
 
-		if (reference === framing) {
+		const preserveView = sameFraming(reference, framing);
+		reference = framing;
+		if (preserveView) {
 			requestRender();
 			return;
 		}
-		reference = framing;
 		measure.setLimit(gridStep * 10);
-		modelBounds.setFromPoints([new Vector3(), origin, ...framing.footprint.vertices.map(
-			({ eastM, northM }) => new Vector3(eastM, northM, 0)
-		)]);
-		const direction = camera.position.clone().sub(controls.target);
-		modelBounds.getCenter(controls.target);
-		frameRadius = Math.max(0.15, modelBounds.getSize(new Vector3()).length() / 2);
-		if (preset) setView(preset);
-		else positionView(direction, fitDistance());
+		fitView();
 	}
 
 	function resize() {
@@ -212,17 +216,17 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	function applyTheme() {
 		const styles = getComputedStyle(canvas);
 		const color = (token: string) => styles.getPropertyValue(`--color-${token}`).trim();
-		const coverage = color('selected-border');
 		const surface = color('bg-surface');
 		renderer.setClearColor(color('bg-subtle'));
 		ground.material.color.set(surface);
 		grid.material.color.set(color('border-default'));
 		originMarker.material.color.set(color('warning'));
-		pole.material.color.set(color('border-strong'));
-		body.material.color.set(color('text-primary'));
-		lens.material.color.set(color('warning'));
-		aim.material.color.set(color('warning'));
-		for (const material of [faces.material, edges.material, footprint.material]) material.color.set(coverage);
+		device.style(color);
+		aim.material.color.set(color('text-primary'));
+		for (const part of [upper, upperEdges]) part.material.color.set(color('info'));
+		for (const part of [lower, lowerEdges]) part.material.color.set(color('warning'));
+		for (const part of [footprint, groundEdges]) part.material.color.set(color('success'));
+		sides.material.color.set(color('text-secondary'));
 		requestRender();
 	}
 
