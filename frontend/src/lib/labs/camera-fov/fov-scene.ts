@@ -1,11 +1,12 @@
 import {
-	Box3, BufferGeometry, CircleGeometry, DoubleSide,
+	Box3, BufferGeometry, CanvasTexture, CircleGeometry, DoubleSide,
 	Float32BufferAttribute, GridHelper, Line, LineBasicMaterial, LineDashedMaterial,
 	LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene,
-	Vector3, WebGLRenderer
+	Light, RepeatWrapping, SRGBColorSpace, Vector3, WebGLRenderer
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createCameraModel } from './camera-model';
+import { cameraViewLayer, configureCameraView } from './camera-view';
 import { createPeopleEditor, type EditorState } from './people-editor';
 import { cameraRays } from './camera-fov';
 import { groundGridStep, sameFraming, type Coverage } from './geometry';
@@ -17,6 +18,40 @@ import { drawOverlay } from './scene-overlay';
 export type View = 'orbit' | 'top';
 const upright = new Vector3(0, 0, 1);
 const orbitDirection = new Vector3(1, -0.95, 0.85);
+
+// Two 1.5 m slabs across. Keep the pattern anchored at the mount as the grid resizes.
+const floorRepeatM = 3;
+
+function createFloorTexture() {
+	const tile = document.createElement('canvas');
+	tile.width = tile.height = 256;
+	const ctx = tile.getContext('2d')!;
+	const texture = new CanvasTexture(tile);
+	texture.colorSpace = SRGBColorSpace;
+	texture.wrapS = texture.wrapT = RepeatWrapping;
+	texture.center.set(0.5, 0.5);
+	texture.anisotropy = 4;
+	return {
+		texture,
+		paint(color: (name: string) => string) {
+			ctx.fillStyle = color('bg-surface');
+			ctx.fillRect(0, 0, 256, 256);
+			ctx.fillStyle = color('border-default');
+			for (let y = 0; y < 2; y++) {
+				for (let x = 0; x < 2; x++) {
+					ctx.globalAlpha = x === y ? 0.26 : 0.12;
+					ctx.fillRect(x * 128, y * 128, 128, 128);
+					ctx.globalAlpha = 0.85;
+					ctx.strokeStyle = color('border-default');
+					ctx.lineWidth = 2;
+					ctx.strokeRect(x * 128, y * 128, 128, 128);
+				}
+			}
+			ctx.globalAlpha = 1;
+			texture.needsUpdate = true;
+		}
+	};
+}
 
 function shape(vertexCount: number, indices?: number[]) {
 	const geometry = new BufferGeometry();
@@ -39,6 +74,9 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	if (!context) throw new Error('WebGL 2 is unavailable');
 	const renderer = new WebGLRenderer({ canvas, context });
 	const scene = new Scene();
+	const installed = new PerspectiveCamera();
+	installed.layers.set(cameraViewLayer);
+	let preview: CanvasRenderingContext2D | null = null;
 	const camera = new PerspectiveCamera(42, 1, 0.01, 2000);
 	camera.up.copy(upright);
 	camera.position.copy(orbitDirection).multiplyScalar(15);
@@ -46,7 +84,8 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	controls.enablePan = false;
 	controls.maxPolarAngle = Math.PI / 2 - 0.025;
 
-	const ground = new Mesh(new PlaneGeometry(20, 20), new MeshBasicMaterial());
+	const floor = createFloorTexture();
+	const ground = new Mesh(new PlaneGeometry(20, 20), new MeshBasicMaterial({ map: floor.texture }));
 	const grid = new GridHelper(20, 20);
 	grid.rotation.x = Math.PI / 2;
 	grid.material.vertexColors = false;
@@ -59,6 +98,10 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	scene.add(ground, grid, originMarker);
 
 	const device = createCameraModel();
+	ground.layers.enable(cameraViewLayer);
+	device.group.traverse(object => {
+		if (object instanceof Light) object.layers.enable(cameraViewLayer);
+	});
 	function plane(indices: number[], opacity: number) {
 		const mesh = new Mesh(shape(5, indices), new MeshBasicMaterial({
 			transparent: true, opacity, side: DoubleSide, depthWrite: false
@@ -99,6 +142,32 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	let height = 0;
 	let pixelRatio = 0;
 
+	function setPreview(target: HTMLCanvasElement | undefined) {
+		if (preview) dimensions.unobserve(preview.canvas);
+		preview = target?.getContext('2d') ?? null;
+		if (preview) dimensions.observe(preview.canvas);
+		requestRender();
+	}
+
+	// Reuse the WebGL context before drawing the designer's view over it.
+	function drawPreview(ctx: CanvasRenderingContext2D) {
+		const target = ctx.canvas;
+		const w = target.clientWidth;
+		const h = target.clientHeight;
+		if (!w || !h) return;
+		renderer.setViewport(0, 0, w, h);
+		renderer.setScissor(0, 0, w, h);
+		renderer.setScissorTest(true);
+		renderer.render(scene, installed);
+		renderer.setScissorTest(false);
+		renderer.setViewport(0, 0, width, height);
+		const pixelsX = Math.round(w * pixelRatio);
+		const pixelsY = Math.round(h * pixelRatio);
+		if (target.width !== pixelsX) target.width = pixelsX;
+		if (target.height !== pixelsY) target.height = pixelsY;
+		ctx.drawImage(canvas, 0, canvas.height - pixelsY, pixelsX, pixelsY, 0, 0, pixelsX, pixelsY);
+	}
+
 	function requestRender() {
 		if (frame !== undefined) return;
 		frame = requestAnimationFrame(() => {
@@ -108,6 +177,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 				const elevation = Math.sin(controls.getPolarAngle());
 				upper.material.opacity = 0.04 + 0.18 * elevation;
 				lower.material.opacity = 0.18 + 0.22 * elevation;
+				if (current && preview) drawPreview(preview);
 				renderer.render(scene, camera);
 				updateEditor(editor.state());
 				if (current && ink) {
@@ -156,6 +226,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		if (step === gridStep) return;
 		gridStep = step;
 		ground.scale.setScalar(step);
+		floor.texture.repeat.setScalar(20 * step / floorRepeatM);
 		ground.position.z = -step / 300;
 		grid.scale.setScalar(step);
 		grid.position.z = -step / 600;
@@ -174,6 +245,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		const { optics, footprint: coverage } = model;
 		const { heightM } = optics;
 		setGrid(groundGridStep(framing.reach));
+		configureCameraView(installed, optics, gridStep * 10);
 		const rays = cameraRays(optics);
 		const origin = new Vector3(0, 0, heightM);
 		const corners = coverage.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0));
@@ -220,9 +292,8 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	function applyTheme() {
 		const styles = getComputedStyle(canvas);
 		const color = (token: string) => styles.getPropertyValue(`--color-${token}`).trim();
-		const surface = color('bg-surface');
 		renderer.setClearColor(color('bg-subtle'));
-		ground.material.color.set(surface);
+		floor.paint(color);
 		grid.material.color.set(color('border-default'));
 		originMarker.material.color.set(color('warning'));
 		device.style(color);
@@ -250,7 +321,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 
 	controls.addEventListener('start', () => { preset = null; });
 	controls.addEventListener('change', requestRender);
-	const dimensions = new ResizeObserver(resize);
+	const dimensions = new ResizeObserver(() => { resize(); requestRender(); });
 	dimensions.observe(canvas);
 	window.addEventListener('resize', resize);
 	const theme = new MutationObserver(applyTheme);
@@ -262,7 +333,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	return {
 		editor,
 		movePlacement: measure.move, confirmPlacement: measure.confirm,
-		setModel, setLayers, setView, zoomView, rotateView, requestRender,
+		setModel, setLayers, setView, setPreview, zoomView, rotateView, requestRender,
 		dispose() {
 			dimensions.disconnect();
 			theme.disconnect();
@@ -271,6 +342,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 			controls.dispose();
 			if (frame !== undefined) cancelAnimationFrame(frame);
 			editor.dispose();
+			floor.texture.dispose();
 			scene.traverse((object) => {
 				if (object instanceof Mesh || object instanceof Line) {
 					object.geometry.dispose();

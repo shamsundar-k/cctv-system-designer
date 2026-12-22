@@ -6,7 +6,7 @@ Scope is limited to `/admin/lab/camera-fov`. The 3D scene remains the primary wo
 
 Implement one numbered item unless a group is requested, verify the result and show it for review. Pause for feedback. Check the box only after acceptance, then move to the next item.
 
-Steps 01–06 are reviewed and accepted. Step 07 was removed. Steps 15, 16 and 19 are implemented together and awaiting review in the 3D view. Check camera-view clipping and selection when step 08 is available.
+Steps 01–06, 08 and 09 are reviewed and accepted. Step 07 was removed. Steps 10–14 are implemented together and awaiting review. Steps 15, 16 and 19 remain open for review.
 
 ## A. Workspace
 
@@ -22,8 +22,8 @@ Steps 01–06 are reviewed and accepted. Step 07 was removed. Steps 15, 16 and 1
 
 ## C. Simulated Camera View
 
-- [ ] **08. Show a live floating preview.** Open in the upper right of the 3D canvas at about 35% of its width. Render the same scene from the installed camera using its bearing, tilt and both FOV angles. Hide the camera body and engineering guides. Verify manually placed figures, edge clipping and correct image proportions. Changing optics updates the image. Orbiting the designer view leaves it unchanged. Invalid settings clear stale imagery.
-- [ ] **09. Collapse and restore the preview.** Keep the title bar visible and restore the current image without resetting the scene.
+- [x] **08. Show a live floating preview.** Open in the upper right of the 3D canvas at about 35% of its width. Render the same scene from the installed camera using its bearing, tilt and both FOV angles. Hide the camera body and engineering guides. Verify manually placed figures, edge clipping and correct image proportions. Changing optics updates the image. Orbiting the designer view leaves it unchanged. Invalid settings clear stale imagery.
+- [x] **09. Collapse and restore the preview.** Keep the title bar visible and restore the current image without resetting the scene.
 - [ ] **10. Move the window.** Drag by the title bar within the canvas without orbiting the scene. 
 - [ ] **11. Resize the window.** Preserve image proportions and keep the window reachable on smaller screens.
 - [ ] **12. Maximize and restore.** Fill the 3D workspace, then return to the previous window size and position.

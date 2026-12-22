@@ -1,3 +1,4 @@
+import { cameraViewLayer } from './camera-view.ts';
 import {
 	BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshLambertMaterial
 } from 'three';
@@ -85,6 +86,7 @@ export function createPersonModel() {
 	return {
 		place(east: number, north: number) {
 			const person = new Mesh(geometry, material);
+			person.layers.enable(cameraViewLayer);
 			person.name = 'Reference person';
 			person.position.set(east, north, 0);
 			person.rotation.z = Math.atan2(east, -north);

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
+	import CameraWindow from './CameraWindow.svelte';
 	import SceneModels from './SceneModels.svelte';
+	import { imageAspect } from './camera-view';
 	import { defaultLayers, layerNames, type Layers } from './layers';
 	import type { createFovScene } from './fov-scene';
 	import type { EditorState } from './people-editor';
@@ -9,6 +11,11 @@
 	let { model, framing, panel }: { model: Coverage | null; framing: Coverage | null; panel: Snippet } = $props();
 	let canvas: HTMLCanvasElement;
 	let overlay: HTMLCanvasElement;
+	let preview = $state<HTMLCanvasElement>();
+	let visible = $state(true);
+	let viewportWidth = $state(0);
+	let viewportHeight = $state(0);
+
 	let layers = $state({ ...defaultLayers });
 	const keys = Object.keys(layerNames) as (keyof Layers)[];
 	let viewer = $state.raw<ReturnType<typeof createFovScene>>();
@@ -56,6 +63,10 @@
 
 	$effect(() => {
 		viewer?.setLayers({ ...layers });
+	});
+
+	$effect(() => {
+		viewer?.setPreview(preview);
 	});
 
 	function cancelPlacement() {
@@ -124,6 +135,8 @@
 		<div class="flex flex-wrap gap-1.5" role="group" aria-label="3D viewpoint">
 			<button type="button" class={controlsClass} disabled={!ready} onclick={() => viewer?.setView('orbit')}>Reset view</button>
 			<button type="button" class={controlsClass} disabled={!ready} onclick={() => viewer?.setView('top')}>Top</button>
+			<button type="button" class={controlsClass} aria-pressed={visible} disabled={!ready}
+				onclick={() => visible = !visible}>Camera view</button>
 		</div>
 		{#if placing}
 			<span role="status" class="text-xs">{placing === 'move' ? 'Move person.' : 'Add person.'} Pick ground or use arrows and Enter. Esc cancels.</span>
@@ -150,7 +163,7 @@
 					move={() => startPlacement('move')} remove={deleteSelected} cancel={cancelPlacement} />
 			{/if}
 		</div>
-		<div class="viewport relative flex-1" hidden={unavailable}>
+		<div class="viewport relative flex-1" hidden={unavailable} bind:clientWidth={viewportWidth} bind:clientHeight={viewportHeight}>
 			<canvas bind:this={canvas} class="block h-full w-full focus-visible:-outline-offset-3" class:cursor-crosshair={placing} class:invisible={!ready || !model}
 				tabindex={ready && model ? 0 : -1} aria-label="3D camera field of view" aria-describedby={guideId} onkeydown={handleKey}></canvas>
 			<canvas bind:this={overlay} aria-hidden="true" class="pointer-events-none absolute inset-0 h-full w-full" class:invisible={!ready || !model}></canvas>
@@ -167,6 +180,8 @@
 					</div>
 				</div>
 			{/if}
+			<CameraWindow bind:visible bind:preview width={viewportWidth} height={viewportHeight}
+				ratio={model ? imageAspect(model.optics) : 16 / 9} {ready} valid={!!model} empty={!editor.ids.length} />
 		</div>
 	</div>
 	<div hidden={unavailable} id={guideId} class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ui-border-subtle px-3 py-2.5 text-xs text-ui-text-secondary">
@@ -186,7 +201,8 @@
 
 <style>
 	.viewport { min-height: clamp(300px, 55dvh, 480px); }
-	.viewport canvas { position: absolute; inset: 0; }
+	.viewport > canvas { position: absolute; inset: 0; }
+	.camera-view { width: min(calc(100% - 24px), max(14rem, 35%)); }
 	.selection-ring {
 		position: absolute;
 		left: var(--x);
