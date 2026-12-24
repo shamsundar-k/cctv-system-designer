@@ -4,7 +4,7 @@ import {
 	LineSegments, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene,
 	Light, RepeatWrapping, SRGBColorSpace, Vector3, WebGLRenderer
 } from 'three';
-import { fitDrawing } from './drawing-view';
+import { fitDrawing, targetExtensionFactor } from './drawing-view';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createCameraModel } from './camera-model';
 import { cameraViewLayer, configureCameraView } from './camera-view';
@@ -149,8 +149,8 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	blindArea.renderOrder = 1;
 	blindEdge.renderOrder = 4;
 	const aim = new Line(shape(2), new LineDashedMaterial({ transparent: true, depthWrite: false }));
-	const targetGuide = new Line(shape(3), new LineBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }));
-	const targetExtension = new Line(shape(2), new LineDashedMaterial({ transparent: true, opacity: 0.72, depthWrite: false }));
+	const targetGuide = new Line(shape(2), new LineBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }));
+	const targetExtension = new Line(shape(2), new LineDashedMaterial({ transparent: true, opacity: 0.9, depthWrite: false }));
 	targetGuide.visible = targetExtension.visible = false;
 	targetGuide.renderOrder = targetExtension.renderOrder = 4;
 	const doriBands = doriLevels.map(() => {
@@ -402,13 +402,16 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		setPoints(aim.geometry, [lens, origin.clone().addScaledVector(rays.forward, aimDistance)]);
 		aim.computeLineDistances();
 		targetGuide.visible = targetHeight > 0;
-		targetExtension.visible = targetHeight > 0;
-		if (targetHeight > 0) {
-			setPoints(targetGuide.geometry, [origin, target, targetGround]);
-			const available = model.topGroundDistance === null ? Infinity : (model.topGroundDistance - model.far) / model.far;
-			setPoints(targetExtension.geometry, [target, target.clone().addScaledVector(targetVector, Math.min(0.22, available))]);
-			targetExtension.material.dashSize = gridStep * 0.2;
-			targetExtension.material.gapSize = gridStep * 0.13;
+		if (targetGuide.visible) setPoints(targetGuide.geometry, [target, targetGround]);
+		const extension = targetExtensionFactor(model);
+		targetExtension.visible = extension > 0;
+		if (targetExtension.visible) {
+			const end = target.clone().addScaledVector(targetVector, extension);
+			end.z = Math.max(0, end.z);
+			setPoints(targetExtension.geometry, [target, end]);
+			const dash = target.distanceTo(end) / 12;
+			targetExtension.material.dashSize = dash;
+			targetExtension.material.gapSize = dash * 0.6;
 			targetExtension.computeLineDistances();
 		}
 
@@ -457,11 +460,11 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		originMarker.material.color.set(color('warning'));
 		device.style(color);
 		aim.material.color.set(color('text-primary'));
-		for (const part of [upper, upperEdges]) part.material.color.set(color('info'));
+		for (const part of [upper, upperEdges, targetExtension]) part.material.color.set(color('info'));
 		for (const part of [lower, lowerEdges]) part.material.color.set(color('warning'));
 		for (const part of [footprint, groundEdges]) part.material.color.set(color('success'));
 		for (const part of [blindArea, blindEdge]) part.material.color.set(color('error'));
-		for (const part of [targetGuide, targetExtension]) part.material.color.set(color('selected-border'));
+		targetGuide.material.color.set(color('selected-border'));
 		doriBands.forEach((band, index) => band.material.color.set(color(doriLevels[index].color)));
 		sides.material.color.set(color('text-secondary'));
 		requestRender();

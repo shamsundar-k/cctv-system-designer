@@ -1,6 +1,13 @@
 import { Box3, Vector3, type OrthographicCamera } from 'three';
 import type { Coverage } from './geometry.ts';
 
+// Show a short continuation of the upper ray, stopping at level ground.
+export function targetExtensionFactor(model: Coverage) {
+	if (model.target.heightM <= 0) return 0;
+	return model.topGroundDistance === null ? 0.15
+		: Math.max(0, Math.min(0.15, (model.topGroundDistance - model.far) / model.far));
+}
+
 // Plan is north-up. Elevation looks across the bearing, with the target to the right.
 export function fitDrawing(camera: OrthographicCamera, view: 'top' | 'side', model: Coverage,
 	width: number, height: number) {
@@ -15,6 +22,10 @@ export function fitDrawing(camera: OrthographicCamera, view: 'top' | 'side', mod
 		...footprint.vertices.map(p => new Vector3(p.eastM, p.northM, 0)),
 		...[-1, 1].map(sign => forward.clone().multiplyScalar(far).addScaledVector(right, sign * target.widthM / 2))
 	] : [new Vector3(near, optics.heightM), new Vector3(far, target.heightM)];
+	const extension = targetExtensionFactor(model);
+	if (!plan && extension > 0) {
+		points.push(new Vector3(far * (1 + extension), target.heightM + extension * (target.heightM - optics.heightM)));
+	}
 	const bounds = new Box3().setFromPoints([new Vector3(), ...points]);
 	const size = bounds.getSize(new Vector3());
 	const centre = bounds.getCenter(new Vector3());
