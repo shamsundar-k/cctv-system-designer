@@ -78,20 +78,24 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: Camera,
 		}
 	}
 
-	if (layers.dimensions && view === 'top' && model.groundVisible) {
+	if (layers.dimensions && view !== 'side' && model.groundVisible) {
 		const [tl, tr, br, bl] = model.footprint.vertices.map((v) =>
 			project(new Vector3(v.eastM, v.northM, 0)));
 		const centre = along((model.near + model.far) / 2);
 		const housing = project(new Vector3(0, 0, model.optics.heightM));
 		const near = along(model.near);
 		const far = along(model.far);
-		for (const [a, b, span] of [
-			[tl, tr, model.farWidth],
-			[bl, br, model.nearWidth]
+		for (const [a, b, midpoint, name, span] of [
+			[tl, tr, far, model.target.heightM > 0 ? 'Width at limit' : 'Far width', model.farWidth],
+			[bl, br, near, 'Near width', model.nearWidth]
 		] as const) {
-			if (!a.visible || !b.visible) continue;
+			const text = name + ' ' + metres(span);
 			const length = Math.hypot(b.x - a.x, b.y - a.y);
-			if (length < 1) continue;
+			// In orbit the edge can turn end-on or cross the camera's clipping plane.
+			if (!a.visible || !b.visible || length < 1) {
+				if (midpoint.visible) label(text, midpoint, 0, -24);
+				continue;
+			}
 			const ux = (b.x - a.x) / length;
 			const uy = (b.y - a.y) / length;
 			// Offset in screen pixels so the dimension stays parallel to its projected edge.
@@ -110,8 +114,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: Camera,
 				for (const side of [-1, 1]) line(at(t, gap), at(base, gap + side * head / 2), ink);
 			}
 
-			const label = metres(span) + ' wide';
-			const w = ctx.measureText(label).width + 14;
+			const w = ctx.measureText(text).width + 14;
 			const h = 22;
 			const pad = Math.abs(nx) * w / 2 + Math.abs(ny) * h / 2 + 5;
 			const box = [gap + pad, -pad - 3].flatMap((offset) =>
@@ -120,8 +123,8 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: Camera,
 				}))
 			).find((box) => free(box) && [mount, housing, near, far].every((p) =>
 				Math.abs(box.x - p.x) > w / 2 + 12 || Math.abs(box.y - p.y) > h / 2 + 12));
-			if (!box) continue;
-			caption(label, box);
+			if (box) caption(text, box);
+			else if (midpoint.visible) label(text, midpoint, 0, -24);
 		}
 	}
 
@@ -138,16 +141,11 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: Camera,
 
 	if (layers.dimensions) {
 		const { heightM, hFovDeg, vFovDeg, tiltDownDeg, bearingDeg } = model.optics;
-		const lens = project(new Vector3(0, 0, heightM));
-		const far = along(model.far);
-		const near = along(model.near);
 		const angle = (v: number) => Number(v.toFixed(2)) + '°';
 		if (view === 'orbit') {
-			label('Mount ' + metres(heightM), lens, 0, -23);
-			label('Target ' + metres(model.far), far, 0, 21);
 			if (subject) label(metres(subject.length()) + ' from mount', project(subject), 0, 22);
 		} else if (view === 'side') {
-			const target = project(new Vector3(model.target.eastM, model.target.northM, model.target.heightM));
+			const lens = project(new Vector3(0, 0, heightM));
 			function dimension(a: Point, b: Point, text: string, dx: number, dy: number) {
 				const shift = (p: Point) => ({ x: p.x + dx, y: p.y + dy });
 				line(shift(a), shift(b), ink);
@@ -158,17 +156,12 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: Camera,
 				label(text, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dx, dy);
 			}
 			line({ x: 0, y: mount.y }, { x: width, y: mount.y }, muted);
-			dimension(mount, lens, metres(heightM), -36, 0);
-			dimension(mount, far, 'Target ' + metres(model.far), 0, 54);
-			if (model.target.heightM > 0) dimension(far, target, metres(model.target.heightM), 36, 0);
-			else label('Target height 0 m', far, 0, -21);
 			if (model.groundVisible && model.near > 0.005)
-				dimension(mount, near, 'Blind ' + metres(model.near), 0, 22);
+				dimension(mount, along(model.near), 'Blind ' + metres(model.near), 0, 22);
 			label('VFOV ' + angle(vFovDeg) + '   ·   Tilt ' + angle(Math.abs(tiltDownDeg)) +
 				(tiltDownDeg < 0 ? ' up' : ' down'), lens, 84, -38);
 		} else {
 			label('HFOV ' + angle(hFovDeg) + '   ·   Bearing ' + angle(bearingDeg), mount, 0, 38);
-			label('Target ' + metres(model.far), far, 0, 19);
 			if (model.groundVisible && model.near > 0.005)
 				label('Blind ' + metres(model.near), along(model.near / 2), -48);
 			for (const zone of zones) {
