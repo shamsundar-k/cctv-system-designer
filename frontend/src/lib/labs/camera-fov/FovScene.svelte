@@ -20,6 +20,8 @@
 	let preview = $state<HTMLCanvasElement>();
 	let visible = $state(true);
 	let view = $state<View>('orbit');
+	let panMode = $state(false);
+	let panDrag = $state<{ id: number; x: number; y: number } | null>(null);
 	let objects = $state(false);
 	let dockWidth = $state(0);
 	let layerMenu: HTMLDetailsElement;
@@ -27,8 +29,42 @@
 
 	function chooseView(next: View) {
 		if (placing) cancelPlacement();
+		stopPan();
 		view = next;
 		viewer?.setView(next);
+	}
+
+	function stopPan() {
+		if (panDrag && canvas.hasPointerCapture(panDrag.id)) canvas.releasePointerCapture(panDrag.id);
+		panDrag = null;
+		panMode = false;
+	}
+
+	function beginPan(event: PointerEvent) {
+		if (panDrag) {
+			event.stopImmediatePropagation();
+			return;
+		}
+		if (!ready || !model || placing || !event.isPrimary || event.button !== 0 || !(panMode || event.shiftKey)) return;
+		event.stopImmediatePropagation();
+		event.preventDefault();
+		canvas.focus({ preventScroll: true });
+		canvas.setPointerCapture(event.pointerId);
+		panDrag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+	}
+
+	function movePan(event: PointerEvent) {
+		if (!panDrag || event.pointerId !== panDrag.id) return;
+		event.stopImmediatePropagation();
+		viewer?.panView(event.clientX - panDrag.x, event.clientY - panDrag.y);
+		panDrag.x = event.clientX;
+		panDrag.y = event.clientY;
+	}
+
+	function endPan(event: PointerEvent) {
+		if (event.pointerId !== panDrag?.id) return;
+		event.stopImmediatePropagation();
+		panDrag = null;
 	}
 
 	let viewportTop = $state(0);
@@ -59,6 +95,7 @@
 		const viewport = canvas;
 		const onLost = (event: Event) => {
 			event.preventDefault();
+			stopPan();
 			status = 'lost';
 		};
 		const onRestored = () => {
@@ -117,6 +154,7 @@
 
 	function startPlacement(mode: ModelKind | 'move') {
 		if (!viewer || !ready || !model) return;
+		stopPan();
 		addObjectsOpen = false;
 		if (view === 'side') chooseView('top');
 		objects = true;
@@ -159,6 +197,20 @@
 			}
 			event.preventDefault();
 			return;
+		}
+		if (event.key === 'Escape' && (panMode || panDrag)) {
+			stopPan();
+			event.preventDefault();
+			return;
+		}
+		if (panMode || event.shiftKey) {
+			const dx = event.key === 'ArrowLeft' ? -40 : event.key === 'ArrowRight' ? 40 : 0;
+			const dy = event.key === 'ArrowUp' ? -40 : event.key === 'ArrowDown' ? 40 : 0;
+			if (dx || dy) {
+				event.preventDefault();
+				viewer.panView(dx, dy);
+				return;
+			}
 		}
 		const step = Math.PI / 18;
 		switch (event.key) {
@@ -228,6 +280,11 @@
 					{mode === 'orbit' ? 'Orbit' : mode === 'top' ? 'Top' : 'Side'}
 				</button>
 			{/each}
+			<button type="button" class={controlsClass} aria-pressed={panMode} disabled={!ready || !model || !!placing || editor.dragging}
+				title="Pan the view by dragging or using the arrow keys. Shift-drag also pans."
+				onclick={() => { panMode = !panMode; canvas.focus({ preventScroll: true }); }}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg>Pan
+			</button>
 			<button type="button" class={controlsClass} aria-pressed={layers.measure && view !== 'side'} disabled={!ready || view === 'side'}
 				title="Measure ground distance in Orbit or Top" onclick={() => layers.measure = !layers.measure}>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16L16 2l6 6L8 22zM6 12l3 3m1-7 3 3m1-7 3 3"/></svg>Measure
@@ -285,6 +342,9 @@
 	</div>
 		<div class="viewport relative flex-1" hidden={unavailable} bind:clientWidth={viewportWidth} bind:clientHeight={viewportHeight}>
 			<canvas bind:this={canvas} class="block h-full w-full focus-visible:-outline-offset-3" class:cursor-crosshair={placing} class:invisible={!ready || !model}
+				class:cursor-grab={panMode && !panDrag} class:cursor-grabbing={!!panDrag}
+				onpointerdowncapture={beginPan} onpointermovecapture={movePan} onpointerupcapture={endPan}
+				onpointercancelcapture={endPan} onlostpointercapture={endPan}
 				tabindex={ready && model ? 0 : -1} aria-label="3D camera field of view" aria-describedby={guideId} onkeydown={handleKey}></canvas>
 			<canvas bind:this={overlay} aria-hidden="true" class="pointer-events-none absolute inset-0 h-full w-full" class:invisible={!ready || !model}></canvas>
 			{#if ready && model && !placing && editor.selection}
@@ -303,7 +363,11 @@
 		</div>
 	<div hidden={unavailable} id={guideId} class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ui-border-subtle px-3 py-2 text-xs text-ui-text-secondary">
 		{#if !placing}
-			<span>{view === 'side' ? 'Use Top or Orbit to position objects.' : view === 'orbit' ? 'Drag to orbit · Drag objects to move' : 'North up · Drag objects to move'}</span>
+			{#if panMode}
+				<span>Drag or use arrow keys to pan · Esc to exit</span>
+			{:else}
+				<span>{view === 'side' ? 'Use Top or Orbit to position objects.' : view === 'orbit' ? 'Drag to orbit · Drag objects to move' : 'North up · Drag objects to move'} · Shift-drag to pan</span>
+			{/if}
 			{#if layers.measure && view !== 'side'}<span>Hover or tap to measure from the mount. Press Esc to clear.</span>{/if}
 		{/if}
 		{#if gridStep && view !== 'side'}<span>{Number(gridStep.toPrecision(4))} m per grid cell</span>{/if}

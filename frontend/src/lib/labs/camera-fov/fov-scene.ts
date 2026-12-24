@@ -175,6 +175,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	let view: View = 'orbit';
 	let customOrbit = false;
 	const drawing = new OrthographicCamera();
+	const drawingOffset = new Vector3();
 	let distances: DoriZone[] = [];
 	let frame: number | undefined;
 	let width = 0;
@@ -259,6 +260,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		measure.setCamera(active);
 		editor.setCamera(active);
 		drawing.zoom = 1;
+		drawingOffset.set(0, 0, 0);
 
 		fitView();
 	}
@@ -267,6 +269,8 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		if (!reference) return;
 		if (view !== 'orbit') {
 			fitDrawing(drawing, view, reference, width, height);
+			drawing.position.add(drawingOffset);
+			drawing.updateMatrixWorld();
 			requestRender();
 			return;
 		}
@@ -477,6 +481,23 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		requestRender();
 	}
 
+	function panView(dx: number, dy: number) {
+		if (!width || !height || measure.picking) return;
+		measure.clear();
+		if (view === 'orbit') {
+			customOrbit = true;
+			controls.pan(dx, dy);
+		} else {
+			// Translate in the drawing's screen plane, including rotated side elevations.
+			const metresPerPixel = (drawing.top - drawing.bottom) / (height * drawing.zoom);
+			const delta = new Vector3(-dx, dy, 0).multiplyScalar(metresPerPixel).applyQuaternion(drawing.quaternion);
+			drawingOffset.add(delta);
+			drawing.position.add(delta);
+			drawing.updateMatrixWorld();
+		}
+		requestRender();
+	}
+
 	function rotateView(horizontal: number, vertical: number) {
 		if (!controls.enabled) return;
 		customOrbit = true;
@@ -499,7 +520,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	return {
 		editor,
 		movePlacement: measure.move, confirmPlacement: measure.confirm,
-		setModel, setLayers, setDori, highlightDori, setRecordingWidth, setView, setPreview, zoomView, rotateView, requestRender,
+		setModel, setLayers, setDori, highlightDori, setRecordingWidth, setView, setPreview, zoomView, panView, rotateView, requestRender,
 		dispose() {
 			dimensions.disconnect();
 			theme.disconnect();
