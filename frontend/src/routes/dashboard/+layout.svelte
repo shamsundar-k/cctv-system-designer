@@ -6,8 +6,7 @@
 
 	let { data, children }: LayoutProps = $props();
 	const isCameraLayout = $derived(page.route.id === '/dashboard/projects/[id]/design');
-	const workspacePage = $derived(page.route.id === '/dashboard' ? 'projects'
-		: page.route.id === '/dashboard/camera-catalog' ? 'catalog' : undefined);
+	const workspacePage = $derived(page.route.id === '/dashboard' ? 'projects' : undefined);
 </script>
 
 <div class="flex min-h-svh flex-col bg-ui-bg-page text-ui-text-primary">

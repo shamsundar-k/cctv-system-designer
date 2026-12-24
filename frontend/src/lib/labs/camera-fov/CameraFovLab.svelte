@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import FovScene from './FovScene.svelte';
 	import { anglesAtFocalLength } from '#lib/cameras/optics.ts';
 	import { sampleLens, type FovCamera } from './sample-lens';
@@ -16,11 +17,19 @@
 		{ key: 'direction', label: 'Bearing (°)', help: 'Clockwise from north (+Y). 90° points east (+X).' }
 	];
 
-	let { lenses, catalogUnavailable }: { lenses: FovCamera[]; catalogUnavailable: boolean } = $props();
+	let { lenses, catalogUnavailable, publicTool = false, cameraId, unavailable = false }: {
+		lenses: FovCamera[];
+		catalogUnavailable: boolean;
+		publicTool?: boolean;
+		cameraId?: string;
+		unavailable?: boolean;
+	} = $props();
+	// The route keys the simulator by the requested camera. Local edits last until navigation.
+	const initialLens = untrack(() => lenses.find(item => item.id === cameraId) ?? sampleLens);
 	let fullScreen = $state(false);
 	let inputs: FovInputs = $state({ ...sampleSettings });
-	let lensId = $state(sampleLens.id);
-	let focalLength = $state(sampleLens.minFocal);
+	let lensId = $state(initialLens.id);
+	let focalLength = $state(initialLens.minFocal);
 	let thresholds = $state<(number | undefined)[]>(doriLevels.map(level => level.pixelsPerMetre));
 	let showDori = $state(true);
 	let hoveredDori = $state<DoriLevelName | null>(null);
@@ -95,10 +104,15 @@
 
 <svelte:document onfullscreenchange={() => fullScreen = !!document.fullscreenElement} />
 <header class="flex flex-wrap items-center gap-3 border-b border-ui-border-default bg-ui-bg-elevated px-4 py-2">
-	<a href="/admin/lab" class="flex items-center gap-3 font-bold hover:underline"><span class="brand-mark" aria-hidden="true"></span>Labs</a>
+	{#if publicTool}
+		<a href="/" class="flex items-center gap-2 font-bold hover:underline"><span class="brand-mark" aria-hidden="true"></span>CCTV Designer</a>
+		<a href="/camera-catalog" class="font-semibold text-ui-text-link hover:underline">Camera Catalog</a>
+	{:else}
+		<a href="/admin/lab" class="flex items-center gap-3 font-bold hover:underline"><span class="brand-mark" aria-hidden="true"></span>Labs</a>
+	{/if}
 	<span class="text-ui-text-muted">/</span>
-	<h1 class="text-lg font-bold tracking-tight">Camera FOV</h1>
-	<p class="hidden border-l border-ui-border-default pl-4 text-xs text-ui-text-secondary md:block">Estimated coverage · Level ground without obstructions</p>
+	<h1 class="text-lg font-bold tracking-tight">{publicTool ? '3D FOV Simulator' : 'Camera FOV'}</h1>
+	<p class="hidden min-w-48 flex-1 border-l border-ui-border-default pl-4 text-xs text-ui-text-secondary md:block">Coverage and DORI estimates assume level ground and exclude obstructions, lighting and image quality.</p>
 	<button type="button" class="ml-auto rounded-md border border-ui-accent px-3 py-1.5 text-xs font-semibold hover:bg-ui-interactive-hover"
 		onclick={resetSample}>↺ Reset sample</button>
 	<button type="button" class="rounded-md p-2 hover:bg-ui-interactive-hover" aria-label={fullScreen ? 'Exit full screen' : 'Full screen'}
@@ -131,6 +145,9 @@
 						<p class="text-xs text-ui-text-secondary">
 							{lens ? 'This camera model has no recording resolution for DORI estimates.' : 'Select a camera model to show DORI estimates.'}
 						</p>
+					{/if}
+					{#if unavailable}
+						<p role="status" class="text-sm text-ui-text-secondary">The requested camera is unavailable or lacks usable optics. Try the sample lens or manual angles.</p>
 					{/if}
 					{#if catalogUnavailable || !lenses.length}
 						<p class="text-xs text-ui-text-secondary">{catalogUnavailable ? 'Camera catalog is temporarily unavailable.' : 'No active models have usable lens specifications.'}</p>

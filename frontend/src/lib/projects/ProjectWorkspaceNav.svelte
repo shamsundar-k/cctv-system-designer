@@ -8,5 +8,5 @@
 
 <nav aria-label="Project workspace" class="flex min-w-0 flex-wrap items-center gap-x-5">
 	<a href="/dashboard" aria-current={current === 'projects' ? 'page' : undefined} class={link}>My projects</a>
-	<a href="/dashboard/camera-catalog" aria-current={current === 'catalog' ? 'page' : undefined} class={link}>Camera catalog</a>
+	<a href="/camera-catalog" aria-current={current === 'catalog' ? 'page' : undefined} class={link}>Camera catalog</a>
 </nav>
