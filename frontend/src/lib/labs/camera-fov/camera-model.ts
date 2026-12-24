@@ -72,12 +72,12 @@ export function createCameraModel() {
 			fill.groundColor.set(color('border-default'));
 		},
 		place(origin: Vector3, rays: ReturnType<typeof cameraRays>, size: number) {
-			head.scale.setScalar(size);
+			head.scale.setScalar(size * 0.5);
 			head.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(
 				rays.right, rays.up, rays.forward.clone().negate()
 			));
 			// Anchor the pivot on the pole. Only the visual lens moves as the head tilts.
-			const offset = pivot.position.clone().multiplyScalar(size).applyQuaternion(head.quaternion);
+			const offset = pivot.position.clone().multiply(head.scale).applyQuaternion(head.quaternion);
 			head.position.copy(origin).sub(offset);
 			post.position.z = origin.z / 2;
 			post.scale.set(size, origin.z, size);
