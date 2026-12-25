@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Simulator from '#lib/labs/camera-fov/CameraFovLab.svelte';
+	import Simulator from '#lib/camera-fov/CameraFovSimulator.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -12,7 +12,7 @@
 
 <main class="flex min-h-dvh flex-col">
 	{#key data.cameraId}
-		<Simulator publicTool lenses={data.lenses} catalogUnavailable={data.catalogUnavailable}
+		<Simulator lenses={data.lenses} catalogUnavailable={data.catalogUnavailable}
 			cameraId={data.cameraId} unavailable={data.unavailable} />
 	{/key}
 </main>

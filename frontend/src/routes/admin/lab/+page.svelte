@@ -1,7 +1,6 @@
 <script lang="ts">
 	const labs = [
 		{ title: 'Maps and drawing', href: '/admin/lab/maps' },
-		{ title: 'Camera FOV', href: '/admin/lab/camera-fov' },
 		{ title: 'Camera model form', href: '/admin/lab/camera-model-form' }
 	];
 </script>

@@ -1,8 +1,8 @@
-# Camera FOV Lab
+# 3D FOV Simulator
 
-The single-camera Field of View lab is available to administrators at `/admin/lab/camera-fov`. It is a planning simulation on level ground. The main project map has separate behaviour and does not use this lab’s scene.
+The single-camera 3D FOV Simulator is available at `/tools/3d-fov`. It is a planning simulation on level ground. The main project map uses a separate scene.
 
-## What the lab does
+## What the simulator does
 
 - **Camera settings.** Select an active catalog camera, use the sample lens, or enter manual FOV angles. Catalog cameras supply horizontal and vertical lens calibration and recording resolution. Zoom uses the catalog endpoints and estimates the angles between them. Recording resolution is automatic.
 - **Automatic aiming.** Enter installation height, bearing, target distance and target height. The top centre ray passes through the chosen target height. A height of 0 m aims that ray at the ground. A short dotted guide shows an elevated ray continuing past the target. Ground coverage and DORI estimates stop at the planning distance, and the 2D preview can show sky beyond the ground grid.
@@ -13,8 +13,8 @@ The single-camera Field of View lab is available to administrators at `/admin/la
 
 ## Where to work
 
-- [Lab route and catalog loading](../frontend/src/routes/admin/lab/camera-fov) and [lab components and tests](../frontend/src/lib/labs/camera-fov)
-- [Ground geometry and automatic aiming](../frontend/src/lib/labs/camera-fov/geometry.ts), [installed-camera projection](../frontend/src/lib/labs/camera-fov/camera-view.ts) and [pixel density and DORI](../frontend/src/lib/labs/camera-fov/dori.ts)
+- [Simulator route and catalog loading](../frontend/src/routes/tools/3d-fov) and [simulator components and tests](../frontend/src/lib/camera-fov)
+- [Ground geometry and automatic aiming](../frontend/src/lib/camera-fov/geometry.ts), [installed-camera projection](../frontend/src/lib/camera-fov/camera-view.ts) and [pixel density and DORI](../frontend/src/lib/camera-fov/dori.ts)
 - [Lens calibration and interpolation](../frontend/src/lib/cameras/optics.ts)
 
-Keep the designer’s orbit camera separate from the installed camera. Coordinates are local metres with east on X, north on Y and up on Z. Bearing runs clockwise from north. Run the focused tests from `frontend` with `node --experimental-strip-types --test src/lib/labs/camera-fov/*.test.ts`.
+Keep the designer’s orbit camera separate from the installed camera. Coordinates are local metres with east on X, north on Y and up on Z. Bearing runs clockwise from north. Run the focused tests from `frontend` with `node --experimental-strip-types --test src/lib/camera-fov/*.test.ts`.

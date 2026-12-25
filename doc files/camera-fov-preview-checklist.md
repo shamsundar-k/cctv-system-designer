@@ -1,6 +1,6 @@
 # Camera FOV Lab camera preview checklist
 
-Scope is limited to `/admin/lab/camera-fov`. The 3D scene remains the primary workspace. The floating window shows a simulated image from the installed camera.
+This historical checklist covers the original FOV lab, now promoted to `/tools/3d-fov`. The 3D scene remains the primary workspace. The floating window shows a simulated image from the installed camera.
 
 ## Review process
 

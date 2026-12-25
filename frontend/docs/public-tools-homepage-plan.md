@@ -53,7 +53,7 @@ Guest simulation state stays in the browser. Preserve the current reset behavior
 | `/dashboard/projects/...` | Existing routes | Authenticated project workspace |
 | `/admin/...` | Existing routes | Administrator-only management and lab routes |
 
-Keep the admin FOV lab for development and review. Redirect legacy dashboard catalog URLs to the new public routes, preserving model identifiers and supported search parameters. Update dashboard navigation to the canonical public catalog. Public pages should provide a clear way back to the homepage and between the two tools.
+The admin FOV lab has been retired following production integration. Redirect legacy dashboard catalog URLs to the new public routes, preserving model identifiers and supported search parameters. Update dashboard navigation to the canonical public catalog. Public pages should provide a clear way back to the homepage and between the two tools.
 
 ## Implementation design
 
@@ -68,7 +68,7 @@ Keep the admin FOV lab for development and review. Redirect legacy dashboard cat
 
 ### 3D FOV promotion
 
-- Reuse the established `src/lib/labs/camera-fov` geometry, optics, DORI, scene, editor and camera view implementation. Create a shared production-ready component boundary where needed so the lab and public route use the same calculations.
+- The production simulator uses the promoted geometry, optics, DORI, scene, editor and camera view implementation in `src/lib/camera-fov`.
 - Replace lab-specific branding and navigation in the public experience. Keep fullscreen, reset, sample lens, manual angles, catalog lens selection, focal-length adjustment, scene models, measurement and camera-view interactions.
 - Retain clear wording that coverage and DORI are estimates on level ground. Preserve existing treatment of walls in the camera preview and distinguish geometric DORI estimates from obstruction, lighting and image-quality analysis.
 - Verify browser WebGL failure handling and preserve the sample/manual mode when catalog data is unavailable. Keep all scene updates client-side and dispose of rendering resources on navigation.
@@ -114,8 +114,8 @@ Add a “Simulate in 3D” action to eligible camera detail pages. Use a shareab
 - [Dashboard catalog](../src/routes/dashboard/camera-catalog)
 - [Catalog server queries](../src/lib/server/camera-catalog.ts)
 - [Camera photo handler](../src/routes/camera-model-photos/[id]/+server.ts)
-- [FOV lab route](../src/routes/admin/lab/camera-fov)
-- [FOV components and geometry](../src/lib/labs/camera-fov)
+- [Public FOV simulator route](../src/routes/tools/3d-fov)
+- [FOV components and geometry](../src/lib/camera-fov)
 - [Authentication hook](../src/hooks.server.ts)
 - [Dashboard authorization](../src/routes/dashboard/+layout.server.ts)
 - [Design tokens](../src/lib/styles/cctv-tokens.css)

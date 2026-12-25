@@ -1,5 +1,5 @@
 import { hasUsableLens } from '#lib/cameras/optics.ts';
-import type { FovCamera } from '#lib/labs/camera-fov/sample-lens.ts';
+import type { FovCamera } from '#lib/camera-fov/sample-lens.ts';
 import { pool } from '#lib/server/db.ts';
 
 export async function loadFovLenses() {

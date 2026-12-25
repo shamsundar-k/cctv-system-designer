@@ -17,10 +17,9 @@
 		{ key: 'direction', label: 'Bearing (°)', help: 'Clockwise from north (+Y). 90° points east (+X).' }
 	];
 
-	let { lenses, catalogUnavailable, publicTool = false, cameraId, unavailable = false }: {
+	let { lenses, catalogUnavailable, cameraId, unavailable = false }: {
 		lenses: FovCamera[];
 		catalogUnavailable: boolean;
-		publicTool?: boolean;
 		cameraId?: string;
 		unavailable?: boolean;
 	} = $props();
@@ -104,14 +103,10 @@
 
 <svelte:document onfullscreenchange={() => fullScreen = !!document.fullscreenElement} />
 <header class="flex flex-wrap items-center gap-3 border-b border-ui-border-default bg-ui-bg-elevated px-4 py-2">
-	{#if publicTool}
-		<a href="/" class="flex items-center gap-2 font-bold hover:underline"><span class="brand-mark" aria-hidden="true"></span>CCTV Designer</a>
-		<a href="/camera-catalog" class="font-semibold text-ui-text-link hover:underline">Camera Catalog</a>
-	{:else}
-		<a href="/admin/lab" class="flex items-center gap-3 font-bold hover:underline"><span class="brand-mark" aria-hidden="true"></span>Labs</a>
-	{/if}
+	<a href="/" class="flex items-center gap-2 font-bold hover:underline"><span class="brand-mark" aria-hidden="true"></span>CCTV Designer</a>
+	<a href="/camera-catalog" class="font-semibold text-ui-text-link hover:underline">Camera Catalog</a>
 	<span class="text-ui-text-muted">/</span>
-	<h1 class="text-lg font-bold tracking-tight">{publicTool ? '3D FOV Simulator' : 'Camera FOV'}</h1>
+	<h1 class="text-lg font-bold tracking-tight">3D FOV Simulator</h1>
 	<p class="hidden min-w-48 flex-1 border-l border-ui-border-default pl-4 text-xs text-ui-text-secondary md:block">Coverage and DORI estimates assume level ground and exclude obstructions, lighting and image quality.</p>
 	<button type="button" class="ml-auto rounded-md border border-ui-accent px-3 py-1.5 text-xs font-semibold hover:bg-ui-interactive-hover"
 		onclick={resetSample}>↺ Reset sample</button>
