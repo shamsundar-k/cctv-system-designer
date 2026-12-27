@@ -151,8 +151,9 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	const aim = new Line(shape(2), new LineDashedMaterial({ transparent: true, depthWrite: false }));
 	const targetGuide = new Line(shape(2), new LineBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }));
 	const targetExtension = new Line(shape(2), new LineDashedMaterial({ transparent: true, opacity: 0.9, depthWrite: false }));
-	targetGuide.visible = targetExtension.visible = false;
-	targetGuide.renderOrder = targetExtension.renderOrder = 4;
+	const solidTargetExtension = new Line(shape(2), new LineBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false }));
+	targetGuide.visible = targetExtension.visible = solidTargetExtension.visible = false;
+	targetGuide.renderOrder = targetExtension.renderOrder = solidTargetExtension.renderOrder = 4;
 	const doriBands = doriLevels.map(() => {
 		const band = new Mesh(shape(4, [0, 1, 2, 0, 2, 3]), new MeshBasicMaterial({
 			transparent: true, opacity: 0.38, side: DoubleSide, depthWrite: false,
@@ -166,7 +167,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	let recordingWidth: number | null = null;
 	footprint.renderOrder = 1;
 	aim.renderOrder = 4;
-	scene.add(device.group, ...frustum, sides, groundEdges, footprint, blindArea, blindEdge, ...doriBands, aim, targetGuide, targetExtension);
+	scene.add(device.group, ...frustum, sides, groundEdges, footprint, blindArea, blindEdge, ...doriBands, aim, targetGuide, targetExtension, solidTargetExtension);
 
 	const modelBounds = new Box3();
 	let frameRadius = 12;
@@ -282,6 +283,9 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 				.addScaledVector(span, sign * target.widthM / 2)),
 			...reference.footprint.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0))
 		];
+		const extension = targetExtensionFactor(reference);
+		if (extension > 0) points.push(new Vector3(target.eastM * (1 + extension), target.northM * (1 + extension),
+			Math.max(0, target.heightM + extension * (target.heightM - optics.heightM))));
 		modelBounds.setFromPoints(points);
 		modelBounds.getCenter(controls.target);
 		frameRadius = Math.max(0.15, modelBounds.getSize(new Vector3()).length() / 2);
@@ -404,15 +408,20 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		targetGuide.visible = targetHeight > 0;
 		if (targetGuide.visible) setPoints(targetGuide.geometry, [target, targetGround]);
 		const extension = targetExtensionFactor(model);
-		targetExtension.visible = extension > 0;
-		if (targetExtension.visible) {
+		targetExtension.visible = extension > 0 && !model.topRayHitsGround;
+		solidTargetExtension.visible = extension > 0 && model.topRayHitsGround;
+		if (extension > 0) {
 			const end = target.clone().addScaledVector(targetVector, extension);
-			end.z = Math.max(0, end.z);
-			setPoints(targetExtension.geometry, [target, end]);
-			const dash = target.distanceTo(end) / 12;
-			targetExtension.material.dashSize = dash;
-			targetExtension.material.gapSize = dash * 0.6;
-			targetExtension.computeLineDistances();
+			end.z = model.topRayHitsGround ? 0 : Math.max(0, end.z);
+			if (solidTargetExtension.visible) {
+				setPoints(solidTargetExtension.geometry, [target, end]);
+			} else {
+				setPoints(targetExtension.geometry, [target, end]);
+				const dash = target.distanceTo(end) / 12;
+				targetExtension.material.dashSize = dash;
+				targetExtension.material.gapSize = dash * 0.6;
+				targetExtension.computeLineDistances();
+			}
 		}
 
 		aim.material.dashSize = gridStep * 0.2;
@@ -460,7 +469,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		originMarker.material.color.set(color('warning'));
 		device.style(color);
 		aim.material.color.set(color('text-primary'));
-		for (const part of [upper, upperEdges, targetExtension]) part.material.color.set(color('info'));
+		for (const part of [upper, upperEdges, targetExtension, solidTargetExtension]) part.material.color.set(color('info'));
 		for (const part of [lower, lowerEdges]) part.material.color.set(color('warning'));
 		for (const part of [footprint, groundEdges]) part.material.color.set(color('success'));
 		for (const part of [blindArea, blindEdge]) part.material.color.set(color('error'));

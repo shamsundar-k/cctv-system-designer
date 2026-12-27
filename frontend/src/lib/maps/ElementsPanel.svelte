@@ -1,52 +1,46 @@
-<script lang="ts">
+<script lang="ts" generics="Item extends InventoryElement, Folder extends InventoryFolder">
 	import { tick } from 'svelte';
-	import { elementTypes, folderOptions, type Folder, type InventoryItem, type InventoryView } from './inventory';
-	import { formatDistance, measurePath } from './measurements';
+	import { elementTypes, filterInventoryItems, folderOptions, matchingInventoryFolders, type InventoryElement,
+		type InventoryElementType, type InventoryFolder, type InventoryView } from './inventory.ts';
 
-	let { items, folders, view, destination, selectedId, onView, onDestination, onSelect, onProperties,
+	let { items, folders, view, destination, selectedId, availableTypes = elementTypes.map(type => type.type),
+		folderNameMaxLength = 60, canZoom = true, itemDetails, onView, onDestination, onSelect, onProperties,
 		onZoom, onMove, onDelete, onCreateFolder, onRemoveFolder }: {
-		items: InventoryItem[];
+		items: Item[];
 		folders: Folder[];
 		view: InventoryView;
-		destination: string | undefined;
+		destination: string | null | undefined;
 		selectedId: string | null;
+		availableTypes?: readonly InventoryElementType[];
+		folderNameMaxLength?: number;
+		canZoom?: boolean;
+		itemDetails?: (item: Item) => string | undefined;
 		onView: (view: InventoryView) => void;
 		onDestination: (id: string | undefined) => void;
 		onSelect: (id: string) => void;
 		onProperties: (id: string) => void;
-		onZoom: (item: InventoryItem) => void;
-		onMove: (item: InventoryItem, folderId?: string) => void;
-		onDelete: (item: InventoryItem) => void;
+		onZoom: (item: Item) => void;
+		onMove: (item: Item, folderId?: string) => void;
+		onDelete: (item: Item) => void;
 		onCreateFolder: (name: string, parentId?: string) => void;
 		onRemoveFolder: (folder: Folder) => void;
 	} = $props();
 
 	let search = $state('');
-	let types = $state<InventoryItem['type'][]>([]);
-	const visible = $derived(items.filter((item) =>
-		(!types.length || types.includes(item.type)) && item.name.toLowerCase().includes(search.trim().toLowerCase())
-	));
+	let types = $state<InventoryElementType[]>([]);
+	const offeredTypes = $derived(elementTypes.filter(type => availableTypes.includes(type.type)));
+	const visible = $derived(filterInventoryItems(items, search, types));
 	const locations = $derived(folderOptions(folders));
-	const visibleFolders = $derived.by(() => {
-		if (!search.trim() && !types.length) return folders;
-		const matches = new Set<string>();
-		for (const item of visible) {
-			let folderId = item.folderId;
-			while (folderId && !matches.has(folderId)) {
-				matches.add(folderId);
-				folderId = folders.find((folder) => folder.id === folderId)?.parentId;
-			}
-		}
-		return folders.filter((folder) => matches.has(folder.id));
-	});
+	const visibleFolders = $derived(!search.trim() && !types.length ? folders : matchingInventoryFolders(folders, visible));
 
-	type Target = { item: InventoryItem } | { folder: Folder };
-	type Action = { kind: 'new'; parentId?: string } | { kind: 'move' | 'delete'; item: InventoryItem } | { kind: 'remove'; folder: Folder };
+	type Target = { item: Item } | { folder: Folder };
+	type Action = { kind: 'new'; parentId?: string } | { kind: 'move' | 'delete'; item: Item } | { kind: 'remove'; folder: Folder };
 	let target = $state.raw<Target>();
 	let action = $state.raw<Action>();
 	let menu: HTMLDivElement;
 	let dialog: HTMLDialogElement;
 	let value = $state('');
+	let formError = $state('');
 	const smallButton = 'cursor-pointer rounded-md border border-ui-border-default px-2 py-1.5 text-xs font-semibold hover:bg-ui-interactive-hover';
 	const menuButton = 'block w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-sm hover:bg-ui-interactive-hover';
 	const views = [{ id: 'types', label: 'By type' }, { id: 'folders', label: 'Folders' }] as const;
@@ -69,13 +63,14 @@
 		menu.hidePopover();
 		action = next;
 		value = next.kind === 'move' ? next.item.folderId ?? '' : '';
+		formError = '';
 		await tick();
 		dialog.showModal();
 	}
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (action?.kind === 'new' && !value.trim()) return;
+		if (action?.kind === 'new' && !value.trim()) { formError = 'Enter a folder name.'; return; }
 		if (action?.kind === 'new') onCreateFolder(value.trim(), action.parentId);
 		if (action?.kind === 'move') onMove(action.item, value || undefined);
 		if (action?.kind === 'delete') onDelete(action.item);
@@ -92,17 +87,17 @@
 	</div>
 	<div class="flex items-start gap-1.5">
 		<input type="search" aria-label="Find an element" placeholder="Find an element" bind:value={search} class="min-w-0 flex-1 rounded-md border border-ui-border-default bg-ui-bg-surface px-2 py-1.5 text-sm" />
-		<details class="relative shrink-0">
+		{#if offeredTypes.length > 1}<details class="relative shrink-0">
 			<summary class={smallButton}>Types{types.length ? ` · ${types.length}` : ''}</summary>
 			<div class="absolute right-0 z-10 mt-1 grid w-max gap-2 rounded-md border border-ui-border-default bg-ui-bg-elevated p-2.5 shadow-lg">
-				{#each elementTypes as { type, label }}
+				{#each offeredTypes as { type, label }}
 					<label class="flex items-center gap-2 text-xs">
 						<input type="checkbox" checked={types.includes(type)} onchange={(event) => types = event.currentTarget.checked ? [...types, type] : types.filter((item) => item !== type)} />{label}
 					</label>
 				{/each}
 				<button type="button" class={smallButton} onclick={() => types = []}>Show all types</button>
 			</div>
-		</details>
+		</details>{/if}
 	</div>
 	{#if view === 'folders'}
 		<div class="grid gap-2 border-b border-ui-border-subtle pb-2">
@@ -120,15 +115,16 @@
 	{/if}
 </div>
 
-{#snippet row(item: InventoryItem)}
+{#snippet row(item: Item)}
+	{@const details = itemDetails?.(item)}
 	<li class="flex items-center gap-0.5 rounded-md border border-transparent hover:bg-ui-interactive-hover" class:bg-ui-selected-bg={selectedId === item.id} oncontextmenu={(event) => openMenu(event, { item })}>
 		<button type="button" aria-pressed={selectedId === item.id} onclick={() => onSelect(item.id)} title={item.name} class="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 px-1.5 text-left">
 			<span class="grid size-5 shrink-0 place-items-center rounded bg-ui-bg-subtle text-ui-text-link" aria-hidden="true">
 				{#if item.type === 'camera'}●{:else if item.type === 'line'}╱{:else if item.type === 'zone'}□{:else}↔{/if}
 			</span>
 			<span class="min-w-0 flex-1 truncate text-xs font-semibold">{item.name}</span>
-			{#if item.type === 'measurement'}
-				<span class="shrink-0 text-xs tabular-nums text-ui-text-secondary">{formatDistance(measurePath(item.points).reduce((sum, distance) => sum + distance, 0))}</span>
+			{#if details}
+				<span class="shrink-0 text-xs tabular-nums text-ui-text-secondary">{details}</span>
 			{/if}
 		</button>
 		<button type="button" aria-label={`Actions for ${item.name}`} aria-haspopup="true" class="size-7 shrink-0 cursor-pointer rounded hover:bg-ui-bg-elevated" onclick={(event) => openMenu(event, { item })}>⋯</button>
@@ -136,7 +132,7 @@
 {/snippet}
 
 {#snippet folderRows(parentId?: string)}
-	{#each visibleFolders.filter((folder) => folder.parentId === parentId) as folder (folder.id)}
+	{#each visibleFolders.filter((folder) => (folder.parentId ?? undefined) === parentId) as folder (folder.id)}
 		<div class="relative">
 			<details open>
 				<summary class="cursor-pointer truncate rounded py-1.5 pr-8 text-xs font-bold hover:bg-ui-interactive-hover" title={folder.name}>{folder.name}</summary>
@@ -156,7 +152,7 @@
 
 <div class="mt-3 grid gap-2">
 	{#if view === 'types'}
-		{#each elementTypes as { type, label } (type)}
+		{#each offeredTypes as { type, label } (type)}
 			{@const group = visible.filter((item) => item.type === type)}
 			{#if group.length}
 				<details open class="border-b border-ui-border-subtle pb-1">
@@ -178,7 +174,7 @@
 	{#if target && 'item' in target}
 		{@const item = target.item}
 		<button type="button" class={menuButton} onclick={() => { menu.hidePopover(); onProperties(item.id); }}>Properties</button>
-		<button type="button" class={menuButton} onclick={() => { menu.hidePopover(); onZoom(item); }}>Zoom to</button>
+		<button type="button" class="{menuButton} disabled:cursor-not-allowed disabled:text-ui-disabled-text" disabled={!canZoom} onclick={() => { menu.hidePopover(); onZoom(item); }}>Zoom to</button>
 		<button type="button" class={menuButton} onclick={() => edit({ kind: 'move', item })}>Move to folder</button>
 		<button type="button" class="{menuButton} border-t border-ui-border-subtle text-ui-error" onclick={() => edit({ kind: 'delete', item })}>Delete</button>
 	{:else if target && 'folder' in target}
@@ -194,7 +190,8 @@
 			{action?.kind === 'new' ? 'New folder' : action?.kind === 'move' ? 'Move to folder' : action?.kind === 'delete' ? `Delete ${action.item.name}?` : action?.kind === 'remove' ? `Remove ${action.folder.name}?` : ''}
 		</h3>
 		{#if action?.kind === 'new'}
-			<label class="grid gap-1 text-sm">Folder name<input required maxlength="60" bind:value class="rounded-md border border-ui-border-default bg-ui-bg-surface px-2 py-1.5" /></label>
+			<label class="grid gap-1 text-sm">Folder name<input required maxlength={folderNameMaxLength} bind:value class="rounded-md border border-ui-border-default bg-ui-bg-surface px-2 py-1.5" /></label>
+			{#if formError}<p role="alert" class="text-xs text-ui-error">{formError}</p>{/if}
 		{:else if action?.kind === 'move'}
 			<label class="grid gap-1 text-sm">Destination<select bind:value class="rounded-md border border-ui-border-default bg-ui-bg-surface px-2 py-1.5"><option value="">Project root</option>{#each locations as folder (folder.id)}<option value={folder.id}>{folder.path}</option>{/each}</select></label>
 		{:else if action?.kind === 'delete'}

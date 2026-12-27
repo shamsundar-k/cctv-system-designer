@@ -140,7 +140,7 @@ test('starts facing north and preserves framing through bearing changes', () => 
 });
 
 test('wide framing covers the sample zoom range including close targets', () => {
-	for (const targetDistance of [1, 30, 1000]) {
+	for (const targetDistance of [1, 30, 150]) {
 		const settings = { ...sampleSettings, targetDistance };
 		const frame = framingCoverage(settings);
 		assert.ok(frame);
@@ -152,13 +152,13 @@ test('wide framing covers the sample zoom range including close targets', () => 
 	}
 });
 
-test('auto grid contains the full footprint at any bearing beyond the old limit', () => {
-	const baseline = projectFov({ ...sampleSettings, targetDistance: 1000 });
+test('auto grid contains the full footprint at the maximum target distance at any bearing', () => {
+	const baseline = projectFov({ ...sampleSettings, targetDistance: 150 });
 	assert.ok(baseline);
-	assert.ok(baseline.reach > 1000);
+	assert.ok(baseline.reach > 150);
 	assert.ok(groundGridStep(baseline.reach) * 10 >= baseline.reach);
 	for (let direction = 0; direction <= 360; direction++) {
-		const rotated = projectFov({ ...sampleSettings, targetDistance: 1000, direction });
+		const rotated = projectFov({ ...sampleSettings, targetDistance: 150, direction });
 		assert.ok(rotated);
 		nearEqual(rotated.reach, baseline.reach);
 		nearEqual(rotated.area, baseline.area, 1e-6);
@@ -171,7 +171,7 @@ test('rejects blank, non-finite and out-of-range inputs', () => {
 	assert.ok(!hasValidInputs({ ...sampleSettings, horizontalFov: 180 }));
 	assert.ok(!hasValidInputs({ ...sampleSettings, verticalFov: Infinity }));
 	assert.ok(!hasValidInputs({ ...sampleSettings, targetDistance: undefined }));
-	for (const targetDistance of [0, -1, NaN, Infinity]) {
+	for (const targetDistance of [0, -1, 150.01, NaN, Infinity]) {
 		assert.ok(!hasValidInputs({ ...sampleSettings, targetDistance }));
 		assert.equal(projectFov({ ...sampleSettings, targetDistance }), null);
 	}

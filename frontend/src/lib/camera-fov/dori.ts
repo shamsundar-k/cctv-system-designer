@@ -23,10 +23,11 @@ export function hasDoriBand(zone: DoriZone) {
 }
 
 export function validThresholds(thresholds: (number | undefined)[]): thresholds is number[] {
-	return thresholds.length === doriLevels.length && thresholds.every((value, index) =>
-		typeof value === 'number' && Number.isFinite(value) && value > 0
-		&& (index === 0 || value < (thresholds[index - 1] ?? 0))
-	);
+	return thresholds.length === doriLevels.length && doriLevels.every((_, index) => {
+		const value = thresholds[index];
+		return typeof value === 'number' && Number.isFinite(value) && value > 0 &&
+			(index === 0 || value < (thresholds[index - 1] ?? 0));
+	});
 }
 
 export function groundPixelDensity(coverage: Coverage, widthPx: number | null, east: number, north: number) {
@@ -42,7 +43,7 @@ export function groundPixelDensity(coverage: Coverage, widthPx: number | null, e
 	return widthPx / width;
 }
 
-export function doriZones(coverage: Coverage, widthPx: number, thresholds: number[]): DoriZone[] {
+export function doriZones(coverage: Pick<Coverage, 'near' | 'far' | 'nearWidth' | 'farWidth'>, widthPx: number, thresholds: number[]): DoriZone[] {
 	const { nearWidth, farWidth, near, far } = coverage;
 	const widthChange = farWidth - nearWidth;
 	let start = 0;

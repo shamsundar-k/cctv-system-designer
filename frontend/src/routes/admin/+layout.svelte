@@ -8,20 +8,24 @@
 	const isCameraEditor = $derived(page.route.id === '/admin/camera-management/editor');
 </script>
 
-<div class="admin-shell" class:admin-shell--maps={isMapsLab}>
-	<header class="admin-header">
-		<a class="admin-brand" href="/admin"><span class="brand-mark" aria-hidden="true"></span><span>CCTV <strong>Admin</strong></span></a>
-		<nav aria-label="Administration navigation">
-			<a href="/admin">Overview</a>
-			<a href="/admin/users">Users</a>
-			<a href="/admin/camera-management" aria-current={page.url.pathname.startsWith("/admin/camera-management") ? "true" : undefined}>Camera management</a>
-			<a href="/admin/audit-log">Audit log</a>
-			<a class="lab-link" href="/admin/lab">Development lab <span>Experimental</span></a>
-		</nav>
-		<div class="ml-auto min-w-0"><AccountControls user={data.user} /></div>
-	</header>
-	<main class="admin-main" class:admin-main--maps={isMapsLab} class:admin-main--camera-editor={isCameraEditor}>{@render children()}</main>
-</div>
+{#if isMapsLab}
+	{@render children()}
+{:else}
+	<div class="admin-shell">
+		<header class="admin-header">
+			<a class="admin-brand" href="/admin"><span class="brand-mark" aria-hidden="true"></span><span>CCTV <strong>Admin</strong></span></a>
+			<nav aria-label="Administration navigation">
+				<a href="/admin">Overview</a>
+				<a href="/admin/users">Users</a>
+				<a href="/admin/camera-management" aria-current={page.url.pathname.startsWith("/admin/camera-management") ? "true" : undefined}>Camera management</a>
+				<a href="/admin/audit-log">Audit log</a>
+				<a class="lab-link" href="/admin/lab">Development lab <span>Experimental</span></a>
+			</nav>
+			<div class="ml-auto min-w-0"><AccountControls user={data.user} /></div>
+		</header>
+		<main class="admin-main" class:admin-main--camera-editor={isCameraEditor}>{@render children()}</main>
+	</div>
+{/if}
 
 <style>
 	.admin-shell { min-height: 100svh; background: var(--color-bg-page); color: var(--color-text-primary); }
@@ -35,8 +39,6 @@
 	.lab-link span { padding: 3px 6px; border: 1px solid color-mix(in srgb, var(--color-accent) 32%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--color-accent) 9%, transparent); color: var(--color-text-link); font-size: .6rem; letter-spacing: .06em; text-transform: uppercase; }
 	.admin-main { width: min(1180px, calc(100% - 40px)); margin: 0 auto; padding: 44px 0 70px; }
 	@media (max-width: 760px) { .admin-header { flex-wrap: wrap; gap: 14px; } nav { order: 3; flex-basis: 100%; } .admin-main { width: min(100% - 28px, 1180px); padding-top: 28px; } }
-	.admin-shell--maps { display: flex; flex-direction: column; }
-	.admin-main--maps { display: flex; flex: 1; flex-direction: column; width: 100%; padding: 8px 12px 12px; }
 	.admin-main--camera-editor { width: calc(100% - 40px); padding-block: 16px; }
 	@media (max-width: 760px) { .admin-main--camera-editor { width: calc(100% - 28px); } }
 </style>

@@ -5,7 +5,7 @@ import type { DashboardProject, Project, ProjectCenter, ProjectSummary } from '#
 import { requireUser } from './authorization';
 import { pool } from './db';
 
-function isProjectId(id: string) {
+export function isProjectId(id: string) {
 	return /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
 }
 

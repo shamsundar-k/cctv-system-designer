@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { OrthographicCamera, Vector3 } from 'three';
 import { projectFov, sampleSettings } from './geometry.ts';
-import { fitDrawing } from './drawing-view.ts';
+import { fitDrawing, targetExtensionFactor } from './drawing-view.ts';
 
 test('top view keeps north up and footprint corners in frame at varied bearings', () => {
 	for (const direction of [0, 45, 90, 225, 359]) {
@@ -30,5 +30,27 @@ test('side view stays aligned to bearing and uses the same scale for height and 
 		const delta = new Vector3(eastM, northM, heightM).project(camera).sub(origin);
 		assert.ok(delta.x > 0 && delta.y > 0);
 		assert.ok(Math.abs(delta.x * 1000 / model.far - delta.y * 400 / heightM) < 1e-8);
+	}
+});
+
+test('extends the top ray to level ground within 250 m and uses a short continuation beyond it', () => {
+	for (const [targetHeight, end, solid] of [
+		[0, 100, true], [4, 166.66666666666666, true], [6, 250, true],
+		[6.01, 115, false], [10, 115, false], [12, 115, false]
+	] as const) {
+		const model = projectFov({ ...sampleSettings, height: 10, targetDistance: 100, targetHeight, direction: 45 });
+		assert.ok(model);
+		assert.equal(model.topRayHitsGround, solid);
+		assert.ok(Math.abs(model.topRayEndDistance - end) < 1e-9);
+		assert.ok(model.reach >= model.topRayEndDistance);
+		const extension = targetExtensionFactor(model);
+		const z = targetHeight + extension * (targetHeight - model.optics.heightM);
+		if (solid) assert.ok(Math.abs(z) < 1e-9);
+		const point = new Vector3(model.target.eastM * (1 + extension), model.target.northM * (1 + extension), z);
+		for (const view of ['side', 'top'] as const) {
+			const camera = new OrthographicCamera();
+			fitDrawing(camera, view, model, 350, 480);
+			assert.ok(point.clone().project(camera).toArray().every(value => Math.abs(value) < 1));
+		}
 	}
 });

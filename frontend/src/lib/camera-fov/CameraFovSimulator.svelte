@@ -12,7 +12,7 @@
 	] as const;
 	const installation: { key: keyof FovInputs; label: string; help?: string }[] = [
 		{ key: 'height', label: 'Mount height (m)' },
-		{ key: 'targetDistance', label: 'Target distance (m)', help: 'Horizontal distance from the mount to the target.' },
+		{ key: 'targetDistance', label: 'Target distance (m, max 150)', help: 'Horizontal distance from the mount to the target (maximum 150 m).' },
 		{ key: 'targetHeight', label: 'Target height (m)', help: 'Height at the top centre of the camera image. Set 0 to aim at the ground.' },
 		{ key: 'direction', label: 'Bearing (°)', help: 'Clockwise from north (+Y). 90° points east (+X).' }
 	];
@@ -93,7 +93,7 @@
 		/>
 		{#if invalid}
 			<p id="fov-{key}-error" class="text-xs text-ui-error">
-				{key === 'targetHeight' ? 'Enter a height of zero or more.' : max === undefined ? 'Enter a distance greater than zero.' : `Enter a value from ${min} to ${max}.`}
+				{key === 'targetHeight' ? 'Enter a height of zero or more.' : key === 'targetDistance' ? 'Enter a distance greater than zero and up to 150 m.' : `Enter a value from ${min} to ${max}.`}
 			</p>
 		{:else if help}
 			<p id="fov-{key}-help" class="sr-only">{help}</p>

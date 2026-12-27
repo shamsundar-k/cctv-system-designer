@@ -1,8 +1,10 @@
+export const topRayGroundLimit = 250;
+
 export const limits = {
 	horizontalFov: [0.001, 179.999],
 	verticalFov: [0.001, 179.999],
 	height: [0.1, 100],
-	targetDistance: [0],
+	targetDistance: [0, 150],
 	targetHeight: [0],
 	direction: [0, 360]
 } as const;
@@ -22,7 +24,7 @@ export const sampleSettings: Settings = {
 
 export function isValidInput(field: Field, value: number | undefined): value is number {
 	const [min, max] = limits[field];
-	if (field === 'targetDistance') return value !== undefined && Number.isFinite(value) && value > 0;
+	if (field === 'targetDistance') return value !== undefined && Number.isFinite(value) && value > 0 && value <= limits.targetDistance[1];
 	return value !== undefined && Number.isFinite(value) && value >= min && (max === undefined || value <= max);
 }
 
@@ -87,12 +89,16 @@ export function projectFov(settings: Settings) {
 	] };
 	const targetWidth = widthAt(targetDistance, targetHeight);
 	const target = { ...offset(targetDistance, 0), heightM: targetHeight, widthM: targetWidth };
-	const reach = Math.max(Math.hypot(targetDistance, targetWidth / 2),
+	const topGroundDistance = topDown > 0 ? height * targetDistance / (height - targetHeight) : null;
+	const topRayHitsGround = topGroundDistance !== null && topGroundDistance <= topRayGroundLimit;
+	const topRayEndDistance = targetHeight === 0 ? targetDistance
+		: topGroundDistance !== null && topRayHitsGround ? topGroundDistance : targetDistance * 1.15;
+	const reach = Math.max(topRayEndDistance, Math.hypot(targetDistance, targetWidth / 2),
 		...footprint.vertices.map(({ eastM, northM }) => Math.hypot(eastM, northM)));
 	const aim = height * Math.tan((90 - optics.tiltDownDeg) * radians);
 	const area = (nearWidth + farWidth) * (targetDistance - near) / 2;
-	const topGroundDistance = topDown > 0 ? height * targetDistance / (height - targetHeight) : null;
-	return { optics, footprint, groundVisible, near, aim, far: targetDistance, nearWidth, farWidth, reach, area, target, topGroundDistance };
+	return { optics, footprint, groundVisible, near, aim, far: targetDistance, nearWidth, farWidth, reach, area, target,
+		topGroundDistance, topRayHitsGround, topRayEndDistance };
 }
 
 export type Coverage = NonNullable<ReturnType<typeof projectFov>>;

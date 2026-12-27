@@ -378,7 +378,7 @@
 			<span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed border-ui-error"></span>Near blind area</span>
 		{/if}
 		{#if model && model.target.heightM > 0}
-			<span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed border-ui-selected-border"></span>Top ray past target</span>
+			<span class="flex items-center gap-1.5"><span class:border-dashed={!model.topRayHitsGround} class="w-4 border-t-2 border-ui-info"></span>{model.topRayHitsGround ? 'Top ray to ground' : 'Top ray past target'}</span>
 		{/if}
 		{#if layers.axis}
 			<span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed border-ui-text-primary"></span>Optical axis</span>

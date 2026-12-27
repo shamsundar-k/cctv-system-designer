@@ -5,16 +5,19 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	let { elementsOpen, propertiesOpen, mapReady, active, drawOpen, measureOpen, onTool, onToggle, children }: {
+	let { elementsOpen, propertiesOpen, mapReady, active, drawOpen = false, measureOpen = false,
+		availableTools = ['select', 'camera', 'draw', 'measure'], disabledTools = [], onTool, onToggle, children }: {
 		elementsOpen: boolean;
 		propertiesOpen: boolean;
 		mapReady: boolean;
 		active: MapTool;
-		drawOpen: boolean;
-		measureOpen: boolean;
+		drawOpen?: boolean;
+		measureOpen?: boolean;
+		availableTools?: readonly MapTool[];
+		disabledTools?: readonly MapTool[];
 		onTool: (tool: MapTool) => void;
 		onToggle: (panel: Panel) => void;
-		children: Snippet;
+		children?: Snippet;
 	} = $props();
 
 	const tools = [
@@ -43,14 +46,14 @@
 		</div>
 	{/each}
 	<div class="relative col-start-2 row-start-1 {elementsOpen && !propertiesOpen ? 'sm:translate-x-[min(8.25rem,12vw)]' : ''}">
-		{@render children()}
+		{@render children?.()}
 		<div class="{surface} pointer-events-auto flex items-center gap-1 p-1" role="group" aria-label="Map tools">
-			{#each tools as tool (tool.id)}
+			{#each tools.filter(tool => availableTools.includes(tool.id)) as tool (tool.id)}
 				{@const expanded = tool.id === 'draw' ? drawOpen : tool.id === 'measure' ? measureOpen : undefined}
 				<div class="group relative {tool.id === 'measure' ? 'ml-0.5 border-l border-ui-border-subtle pl-1' : ''}">
 					<button type="button" id={tool.id === 'draw' ? 'map-draw-tool' : undefined} aria-label={tool.label} aria-pressed={expanded === undefined ? active === tool.id : undefined}
 						aria-expanded={expanded} aria-controls={expanded ? `map-${tool.id}-modes` : undefined}
-						disabled={!mapReady}
+						disabled={!mapReady || disabledTools.includes(tool.id)}
 						class="grid size-8 place-items-center rounded-lg border border-transparent enabled:cursor-pointer enabled:hover:bg-ui-interactive-hover disabled:text-ui-disabled-text sm:size-10 {active === tool.id || expanded ? 'border-ui-selected-border bg-ui-selected-bg' : ''}"
 						onclick={() => onTool(tool.id)}>
 						<svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d={tool.path} /></svg>
