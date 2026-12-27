@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import PasswordInput from '#lib/auth/PasswordInput.svelte';
 
 	let { form }: PageProps = $props();
 	let showPasswords = $state(false);
@@ -82,33 +83,19 @@
 				<div class="field-row">
 					<div class="field">
 						<label for="password">Password</label>
-						<div class="password-field">
-							<input
-								class:invalid={form?.fieldErrors?.password}
-								id="password"
-								name="password"
-								type={showPasswords ? 'text' : 'password'}
-								autocomplete="new-password"
-								aria-describedby={form?.fieldErrors?.password ? 'password-error' : 'password-hint'}
-								aria-invalid={form?.fieldErrors?.password ? 'true' : undefined}
-								minlength="8"
-								maxlength="128"
-								required
-							/>
-							<button
-								type="button"
-								class="password-toggle"
-								onclick={() => (showPasswords = !showPasswords)}
-								aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'}
-								aria-pressed={showPasswords}
-							>
-								{#if showPasswords}
-									<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 10.7a2 2 0 002.7 2.7M9.9 4.2A10.4 10.4 0 0112 4c5.5 0 9 5.5 9 5.5a15.6 15.6 0 01-2.3 2.8M6.6 6.6A15.5 15.5 0 003 9.5S6.5 15 12 15c1 0 2-.2 2.9-.5" /></svg>
-								{:else}
-									<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-5.5 9-5.5 9 5.5 9 5.5-3.5 5.5-9 5.5S3 12 3 12Z" /><circle cx="12" cy="12" r="2.5" /></svg>
-								{/if}
-							</button>
-						</div>
+						<PasswordInput
+							id="password"
+							name="password"
+							autocomplete="new-password"
+							minlength={8}
+							maxlength={128}
+							ariaDescribedby={form?.fieldErrors?.password ? 'password-error' : 'password-hint'}
+							ariaInvalid={form?.fieldErrors?.password ? 'true' : undefined}
+							invalid={Boolean(form?.fieldErrors?.password)}
+							bind:visible={showPasswords}
+							ariaLabelShow="Show passwords"
+							ariaLabelHide="Hide passwords"
+						/>
 						{#if form?.fieldErrors?.password}
 							<p class="field-error" id="password-error">{form.fieldErrors.password}</p>
 						{:else}
@@ -118,17 +105,17 @@
 
 					<div class="field">
 						<label for="confirmPassword">Confirm password</label>
-						<input
-							class:invalid={form?.fieldErrors?.confirmPassword}
+						<PasswordInput
 							id="confirmPassword"
 							name="confirmPassword"
-							type={showPasswords ? 'text' : 'password'}
 							autocomplete="new-password"
-							aria-describedby={form?.fieldErrors?.confirmPassword ? 'confirm-error' : undefined}
-							aria-invalid={form?.fieldErrors?.confirmPassword ? 'true' : undefined}
-							minlength="8"
-							maxlength="128"
-							required
+							minlength={8}
+							maxlength={128}
+							ariaDescribedby={form?.fieldErrors?.confirmPassword ? 'confirm-error' : undefined}
+							ariaInvalid={form?.fieldErrors?.confirmPassword ? 'true' : undefined}
+							invalid={Boolean(form?.fieldErrors?.confirmPassword)}
+							bind:visible={showPasswords}
+							showToggle={false}
 						/>
 						{#if form?.fieldErrors?.confirmPassword}
 							<p class="field-error" id="confirm-error">{form.fieldErrors.confirmPassword}</p>
@@ -167,11 +154,6 @@
 	input { width: 100%; height: 52px; padding: 0 15px; border: 1px solid var(--color-border-default); border-radius: 10px; outline: 0; background: var(--color-bg-elevated); color: var(--color-text-primary); font: inherit; transition: border-color 160ms ease, box-shadow 160ms ease; }
 	input:focus { border-color: var(--color-border-focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-border-focus) 18%, transparent); }
 	input.invalid { border-color: var(--color-error); }
-	.password-field { position: relative; }
-	.password-field input { padding-right: 52px; }
-	.password-toggle { position: absolute; top: 50%; right: 6px; display: grid; width: 40px; height: 40px; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--color-text-muted); cursor: pointer; transform: translateY(-50%); }
-	.password-toggle:hover { background: var(--color-interactive-hover); color: var(--color-text-primary); }
-	.password-toggle svg { width: 21px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 	.field-error, .field-hint { margin: 7px 2px 0; font-size: .8rem; line-height: 1.35; }
 	.field-error { color: var(--color-error); }
 	.field-hint { color: var(--color-text-muted); }
@@ -184,7 +166,6 @@
 	.decor::after { position: absolute; border: 1px solid color-mix(in srgb, var(--color-primary) 34%, transparent); border-radius: 50%; content: ''; inset: -26px; }
 	.decor-left { top: 220px; left: -190px; width: 330px; height: 330px; }
 	.decor-right { right: -145px; bottom: -105px; width: 280px; height: 280px; }
-	:global(:focus-visible) { outline: 3px solid var(--color-border-focus); outline-offset: 3px; }
 	@media (max-width: 680px) {
 		.register-header { min-height: 72px; padding: 0 18px; }
 		.register-brand { gap: 9px; font-size: 1.08rem; }
