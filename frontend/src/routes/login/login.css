@@ -1,0 +1,146 @@
+/* Custom decorative art and brand mark styles that are cleaner outside utility classes */
+
+.login-brand-mark {
+	position: relative;
+	display: grid;
+	width: 46px;
+	height: 46px;
+	place-items: center;
+	border-radius: 50%;
+	background: repeating-conic-gradient(from 5deg, var(--color-primary) 0 34deg, transparent 34deg 48deg);
+}
+
+.login-brand-mark::before {
+	position: absolute;
+	width: 12px;
+	height: 45px;
+	content: '';
+	background: var(--color-accent);
+	clip-path: polygon(28% 0, 100% 0, 73% 32%, 50% 50%, 27% 32%);
+	transform: rotate(35deg);
+}
+
+.login-brand-mark::after {
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	content: '';
+	background: var(--color-bg-page);
+}
+
+.login-page .orb {
+	position: absolute;
+	z-index: 0;
+	width: 390px;
+	height: 390px;
+	border: 1px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
+	border-radius: 50%;
+}
+
+.login-page .orb::before {
+	position: absolute;
+	width: 360px;
+	height: 360px;
+	border-radius: 50%;
+	content: '';
+	background: color-mix(in srgb, var(--color-bg-subtle) 72%, transparent);
+}
+
+.login-page .orb span,
+.login-page .orb i {
+	position: absolute;
+	z-index: 2;
+	width: 17px;
+	height: 17px;
+	border-radius: 50%;
+	background: var(--color-border-strong);
+}
+
+.login-page .orb-left {
+	top: 170px;
+	left: -225px;
+}
+
+.login-page .orb-left::before {
+	top: 80px;
+	left: -14px;
+}
+
+.login-page .orb-left span {
+	top: 10px;
+	right: 64px;
+}
+
+.login-page .orb-left i {
+	right: 76px;
+	bottom: -4px;
+}
+
+.login-page .orb-right {
+	right: -250px;
+	bottom: 55px;
+}
+
+.login-page .orb-right::before {
+	top: 20px;
+	right: -60px;
+}
+
+.login-page .orb-right span {
+	top: 42px;
+	left: 28px;
+	background: var(--color-accent);
+}
+
+.login-page .orb-right i {
+	bottom: 34px;
+	left: 70px;
+}
+
+.login-page .botanical {
+	position: absolute;
+	z-index: 1;
+	width: 290px;
+	fill: color-mix(in srgb, var(--color-primary) 50%, transparent);
+	stroke: color-mix(in srgb, var(--color-primary) 46%, transparent);
+	stroke-width: 1.2;
+}
+
+.login-page .botanical-left {
+	bottom: -34px;
+	left: -25px;
+}
+
+.login-page .botanical-right {
+	right: -20px;
+	bottom: -16px;
+}
+
+@media (max-width: 920px) {
+	.login-page .botanical {
+		opacity: 0.4;
+	}
+
+	.login-page .botanical-left {
+		left: -120px;
+	}
+
+	.login-page .botanical-right {
+		right: -120px;
+	}
+}
+
+@media (max-width: 620px) {
+	.login-brand-mark {
+		width: 36px;
+		height: 36px;
+	}
+
+	.login-page .orb {
+		opacity: 0.65;
+	}
+
+	.login-page .botanical {
+		opacity: 0.22;
+	}
+}
