@@ -135,6 +135,12 @@ export function changeCameraAimMode(camera: ProjectCamera, aimMode: ProjectCamer
 		targetHeight: Math.abs(topRay) < Math.PI / 2 && validCameraNumber('targetHeight', height) ? height : 0 };
 }
 
+export function convertCameraToTarget(camera: ProjectCamera, model: ProjectCameraModel | undefined): ProjectCamera {
+	if (camera.aimMode === 'target') return camera;
+	const angles = model && anglesAtFocalLength(model, camera.focalLength);
+	return changeCameraAimMode(camera, 'target', angles?.verticalFov ?? NaN);
+}
+
 function validPosition(value: unknown): value is Coordinates {
 	return Array.isArray(value) && value.length === 2 &&
 		typeof value[0] === 'number' && Number.isFinite(value[0]) && Math.abs(value[0]) <= 180 &&
@@ -152,13 +158,17 @@ export function createCameraDraft(cameras: ProjectCamera[], model: ProjectCamera
 	if (!isPlaceableCameraModel(model) || !validPosition(position) || (folderId !== null && !isDesignId(folderId))) return null;
 	const names = new Set(cameras.map(camera => camera.name.trim().toLowerCase()));
 	const ids = new Set(cameras.map(camera => camera.id));
+	const firstThresholds = cameras[0]?.doriThresholds;
+	const thresholds = firstThresholds && cameras.every(camera =>
+		camera.doriThresholds.every((value, index) => value === firstThresholds[index]))
+		? firstThresholds : DEFAULT_DORI_THRESHOLDS;
 	let number = 1;
 	while (names.has(`camera ${number}`) || ids.has(`new:camera-${number}`)) number++;
 	return {
 		id: `new:camera-${number}`, type: 'camera', name: `Camera ${number}`, folderId,
 		position: [...position], cameraModelId: model.id, focalLength: model.minFocal,
 		mountHeight: 4, bearing: 0, aimMode: 'target', targetDistance: 30, targetHeight: 0,
-		tiltDown: null, doriThresholds: [...DEFAULT_DORI_THRESHOLDS]
+		tiltDown: null, doriThresholds: [...thresholds]
 	};
 }
 

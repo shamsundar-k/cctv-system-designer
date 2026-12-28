@@ -4,10 +4,10 @@
 	import CameraDoriPanel from './CameraDoriPanel.svelte';
 	import type { CameraCoverage } from './camera-coverage.ts';
 	import type { CameraDoriCoverage } from './camera-dori.ts';
-	import { cameraNumberLimits, cameraTiltDown, changeCameraAimMode, updateCameraNumber,
-		type CameraNumberField as NumberField, type ProjectCamera, type ProjectCameraModel } from './project-design.ts';
+	import { cameraNumberLimits, cameraTiltDown, updateCameraNumber,
+		type CameraNumberField as NumberField, type DoriThresholds, type ProjectCamera, type ProjectCameraModel } from './project-design.ts';
 
-	let { camera, model, coverage, dori, coverageVisible, onCoverageVisibility, onUpdate, onChangeModel }: {
+	let { camera, model, coverage, dori, coverageVisible, onCoverageVisibility, onUpdate, onChangeModel, onApplyDoriToAll }: {
 		camera: ProjectCamera;
 		model: ProjectCameraModel | undefined;
 		coverage: CameraCoverage | undefined;
@@ -16,13 +16,13 @@
 		onCoverageVisibility: (visible: boolean) => void;
 		onUpdate: (camera: ProjectCamera) => void;
 		onChangeModel: () => void;
+		onApplyDoriToAll: (thresholds: DoriThresholds) => void;
 	} = $props();
 
 	const angles = $derived(model ? anglesAtFocalLength(model, camera.focalLength) : null);
 	const tilt = $derived(cameraTiltDown(camera, angles?.verticalFov ?? NaN));
 	const formatAngle = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 	const section = 'grid min-w-0 gap-3 border-t border-ui-border-subtle pt-3';
-	const selectClass = 'w-full min-w-0 rounded-md border border-ui-border-default bg-ui-bg-surface px-2.5 py-1.5 text-sm font-normal';
 
 	function rename(input: HTMLInputElement) {
 		const name = input.value.trim();
@@ -91,16 +91,7 @@
 	</section>
 	<section aria-labelledby="camera-aiming-title" class={section}>
 		<h3 id="camera-aiming-title" class="text-sm font-bold">Aiming</h3>
-		<label class="grid gap-1.5 text-xs font-semibold">Aiming mode
-			<select value={camera.aimMode} class={selectClass} onchange={(event) => {
-				const next = event.currentTarget.value === 'tilt' ? 'tilt' : 'target';
-				onUpdate(changeCameraAimMode(camera, next, angles?.verticalFov ?? NaN));
-			}}>
-				<option value="target">Target</option>
-				<option value="tilt">Direct tilt</option>
-			</select>
-		</label>
-		{@render numberField('targetDistance', camera.aimMode === 'target' ? 'Target distance (m)' : 'Planning distance (m)', camera.targetDistance)}
+		{@render numberField('targetDistance', 'Target distance (m)', camera.targetDistance)}
 		{#if camera.aimMode === 'target'}
 			{@render numberField('targetHeight', 'Target height (m)', camera.targetHeight)}
 			<dl class="rounded-md bg-ui-bg-subtle px-2.5 py-2 text-xs tabular-nums">
@@ -108,9 +99,6 @@
 				<dd class="font-semibold">{tilt === null ? '—' : `${formatAngle.format(tilt)}°`}</dd>
 			</dl>
 			{#if angles && tilt === null}<p role="status" class="text-xs text-ui-error">The target requires more than 90° of downward tilt. Adjust the distance or height.</p>{/if}
-		{:else}
-			{@render numberField('tiltDown', 'Tilt angle (°)', camera.tiltDown, 1)}
-			<p class="-mt-2 text-xs text-ui-text-secondary">Positive down · negative up</p>
 		{/if}
 	</section>
 	<section aria-labelledby="camera-coverage-title" class={section}>
@@ -130,5 +118,5 @@
 			<p class="text-xs text-ui-text-secondary">Estimated footprint on level ground, without obstructions.</p>
 		{/if}
 	</section>
-	<CameraDoriPanel {camera} {dori} {onUpdate} />
+	<CameraDoriPanel {camera} {dori} {onUpdate} {onApplyDoriToAll} />
 </div>

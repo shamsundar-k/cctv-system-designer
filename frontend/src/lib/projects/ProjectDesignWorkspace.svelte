@@ -13,10 +13,10 @@
 	import { calculateCameraCoverage } from './camera-coverage.ts';
 	import { calculateCameraDori } from './camera-dori.ts';
 	import { PROJECT_MAP_ZOOM, type Project } from './project.ts';
-	import { createCameraDraft, createFolderDraft, isPlaceableCameraModel, moveCameraToFolder, remapProjectDesignSelection,
+	import { convertCameraToTarget, createCameraDraft, createFolderDraft, isPlaceableCameraModel, moveCameraToFolder, remapProjectDesignSelection,
 		removeProjectFolder, replaceCameraModel, validateProjectDesign, type AssignedProjectDesignIds, type Coordinates,
 		type ProjectCamera, type ProjectCameraModel, type ProjectDesign, type ProjectDesignSnapshot, type ProjectDesignSaveResult,
-		type ProjectDesignLoadResult, type ProjectDesignRequestError, type ProjectFolder } from './project-design.ts';
+		type DoriThresholds, type ProjectDesignLoadResult, type ProjectDesignRequestError, type ProjectFolder } from './project-design.ts';
 
 	let { project, style, design }: { project: Project; style: string | undefined; design: ProjectDesign } = $props();
 	let mapStatus = $state<'loading' | 'ready' | 'error'>('loading');
@@ -26,7 +26,7 @@
 	let activePanel = $state<Panel>('elements');
 	let selectedId = $state<string | null>(null);
 	let savedDesign = $state.raw<ProjectDesign>(untrack(() => design));
-	let cameras = $state.raw<ProjectCamera[]>(untrack(() => savedDesign.cameras));
+	let cameras = $state.raw<ProjectCamera[]>(untrack(() => targetCameras(savedDesign)));
 	let folders = $state.raw<ProjectFolder[]>(untrack(() => savedDesign.folders));
 	let inventoryView = $state<InventoryView>('types');
 	let destination = $state<string | null>(null);
@@ -57,6 +57,12 @@
 	const activeTool = $derived<MapTool>(pickerPurpose?.kind === 'placement' || placingModel ? 'camera' : 'select');
 	const destinationName = $derived(folderOptions(folders).find(folder => folder.id === destination)?.path);
 	const dirty = $derived(JSON.stringify(cameras) !== JSON.stringify(savedDesign.cameras) || JSON.stringify(folders) !== JSON.stringify(savedDesign.folders));
+	const convertedLegacyAiming = $derived(savedDesign.cameras.some(camera => camera.aimMode === 'tilt'));
+
+	function targetCameras(source: ProjectDesign) {
+		const models = new Map(source.models.map(model => [model.id, model]));
+		return source.cameras.map(camera => convertCameraToTarget(camera, models.get(camera.cameraModelId)));
+	}
 
 	function hasInvalidEdits() {
 		return document.querySelector('#map-panel-properties [aria-invalid="true"]') !== null;
@@ -74,7 +80,7 @@
 	function applySavedDesign(next: ProjectDesign, assignedIds: AssignedProjectDesignIds) {
 		const selection = remapProjectDesignSelection(next, assignedIds, selectedId, destination, hiddenCoverageIds);
 		savedDesign = next;
-		cameras = next.cameras;
+		cameras = targetCameras(next);
 		folders = next.folders;
 		selectedId = selection.selectedId;
 		destination = selection.destination;
@@ -216,6 +222,10 @@
 		cameras = cameras.map(camera => camera.id === updated.id ? updated : camera);
 	}
 
+	function applyDoriToAll(thresholds: DoriThresholds) {
+		cameras = cameras.map(camera => ({ ...camera, doriThresholds: [...thresholds] }));
+	}
+
 	function createFolder(name: string, parentId?: string) {
 		const folder = createFolderDraft(folders, name, parentId ?? null);
 		if (folder) folders = [...folders, folder];
@@ -300,6 +310,9 @@
 				{/if}
 			{/snippet}
 		</ProjectToolbar>
+		{#if convertedLegacyAiming}
+			<p role="status" class="shrink-0 border-b border-ui-border-default px-3 py-2 text-xs text-ui-text-secondary">Existing direct-tilt cameras have been converted to target aiming. Review their target distances and heights before saving.</p>
+		{/if}
 		{#if saveError}
 			<div role="alert" class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ui-border-default bg-ui-error-bg px-3 py-2 text-sm text-ui-error">
 				<p class="min-w-0 flex-1">{saveError}</p>
@@ -334,7 +347,7 @@
 				<FloatingPanel panel="properties" title="Properties" onClose={() => closePanel('properties')}>
 					{#if selected}
 						{#key `${selected.id}:${savedDesign.revision}`}
-							<CameraPropertiesPanel camera={selected} model={selectedModel} onUpdate={updateCamera}
+							<CameraPropertiesPanel camera={selected} model={selectedModel} onUpdate={updateCamera} onApplyDoriToAll={applyDoriToAll}
 								coverage={coverages.get(selected.id)} dori={doriCoverages.get(selected.id)} coverageVisible={!hiddenCoverageIds.has(selected.id)}
 								onCoverageVisibility={(visible) => { if (selectedId !== null) setCoverageVisibility(selectedId, visible); }}
 								onChangeModel={() => { if (selectedId !== null) changeModel(selectedId); }} />

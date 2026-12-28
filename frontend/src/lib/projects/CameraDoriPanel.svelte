@@ -3,12 +3,13 @@
 	import { doriLevels } from '#lib/camera-fov/dori.ts';
 	import type { CameraDoriCoverage } from './camera-dori.ts';
 	import { DEFAULT_DORI_THRESHOLDS, DORI_THRESHOLD_LIMITS, updateCameraDoriThresholds, validProjectDoriThresholds,
-		type ProjectCamera } from './project-design.ts';
+		type DoriThresholds, type ProjectCamera } from './project-design.ts';
 
-	let { camera, dori, onUpdate }: {
+	let { camera, dori, onUpdate, onApplyDoriToAll }: {
 		camera: ProjectCamera;
 		dori: CameraDoriCoverage | undefined;
 		onUpdate: (camera: ProjectCamera) => void;
+		onApplyDoriToAll: (thresholds: DoriThresholds) => void;
 	} = $props();
 	let draft = $state<(number | undefined)[]>(untrack(() => [...camera.doriThresholds]));
 	const valid = $derived(validProjectDoriThresholds(draft));
@@ -27,6 +28,10 @@
 	function resetThresholds() {
 		draft = [...DEFAULT_DORI_THRESHOLDS];
 		commitThresholds();
+	}
+
+	function applyToAll() {
+		if (validProjectDoriThresholds(draft)) onApplyDoriToAll([...draft]);
 	}
 
 	function formatReach(distance: number | null | undefined) {
@@ -73,5 +78,7 @@
 	{:else if dori?.status === 'ok' && dori.zones.every(zone => zone.distance === null)}
 		<p role="status" class="text-xs text-ui-text-secondary">No DORI threshold is reached within the ground footprint.</p>
 	{/if}
+	<button type="button" disabled={!valid} onclick={applyToAll}
+		class="rounded-md border border-ui-border-default px-2.5 py-1.5 text-xs font-semibold text-ui-text-link enabled:cursor-pointer enabled:hover:bg-ui-interactive-hover disabled:text-ui-disabled-text">Apply thresholds to all cameras</button>
 	<p class="text-xs text-ui-text-secondary">Estimated reach along the camera bearing. Values use the recording width on level ground.</p>
 </section>

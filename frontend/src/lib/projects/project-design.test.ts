@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cameraTiltDown, changeCameraAimMode, createCameraDraft, isPlaceableCameraModel, replaceCameraModel,
+import { cameraTiltDown, changeCameraAimMode, convertCameraToTarget, createCameraDraft, isPlaceableCameraModel, replaceCameraModel,
 	updateCameraNumber, validateProjectDesign, type ProjectCameraModel, type ProjectDesignSnapshot } from './project-design.ts';
 import { cameraMapFeatures } from './camera-map.ts';
 import { anglesAtFocalLength } from '../cameras/optics.ts';
@@ -66,6 +66,16 @@ test('places a selected catalog model with valid defaults and a unique draft ID 
 	assert.equal(camera.mountHeight, 4);
 	assert.equal(camera.aimMode, 'target');
 	assert.equal(validateProjectDesign({ ...snapshot, cameras: [...snapshot.cameras, camera] }), null);
+});
+
+test('new cameras inherit common project DORI thresholds', () => {
+	const first = createCameraDraft([], catalogModel, [0, 0])!;
+	first.doriThresholds = [300, 150, 75, 30];
+	const second = createCameraDraft([first], catalogModel, [0, 0])!;
+	assert.deepEqual(second.doriThresholds, first.doriThresholds);
+	assert.notEqual(second.doriThresholds, first.doriThresholds);
+	second.doriThresholds = [250, 125, 62.5, 25];
+	assert.deepEqual(createCameraDraft([first, second], catalogModel, [0, 0])?.doriThresholds, [250, 125, 62.5, 25]);
 });
 
 test('accepts catalog fixed lenses and rejects unconfigured, inactive or unusable models', () => {
@@ -138,6 +148,8 @@ test('target tilt matches the simulator and switching modes retains the orientat
 	assert.equal(updateCameraNumber(direct, 'tiltDown', -45)?.tiltDown, -45);
 	assert.equal(updateCameraNumber(direct, 'tiltDown', 91), null);
 	const target = changeCameraAimMode(direct, 'target', angles.verticalFov);
+	assert.deepEqual(convertCameraToTarget(direct, catalogModel), target);
+	assert.equal(convertCameraToTarget(camera, catalogModel), camera);
 	assert.equal(target.aimMode, 'target');
 	assert.equal(target.tiltDown, null);
 	assert.equal(target.targetHeight, 0);
