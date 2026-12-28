@@ -49,7 +49,6 @@ export const actions: Actions = {
 		try {
 			const passwordHash = await argon2.hash(password);
 			await withTransaction(async (client) => {
-				await client.query(`SELECT pg_advisory_xact_lock(hashtext('register_user'))`);
 				const result = await client.query<{ username_taken: boolean; email_taken: boolean }>(
 					`SELECT
 						EXISTS (SELECT 1 FROM users WHERE LOWER(username) = LOWER($1)) AS username_taken,
