@@ -12,12 +12,13 @@
 		<p class="leading-[1.55] text-ui-text-secondary">Request a password reset, then contact your administrator.</p>
 		<form class="mt-6 grid gap-3" method="POST">
 			{#if form?.message}<p class="leading-[1.55] text-ui-error" role="alert">{form.message}</p>{/if}
-			<label class="font-bold" for="identifier">Username or email</label>
+			<label class="font-bold" for="email">Email address</label>
 			<input
 				class="min-h-[46px] w-full rounded-lg border border-ui-border-default bg-ui-bg-surface px-3 py-2.5 text-ui-text-primary"
-				id="identifier"
-				name="identifier"
-				autocomplete="username"
+				id="email"
+				name="email"
+				type="email"
+				autocomplete="email"
 				maxlength="255"
 				required
 			/>

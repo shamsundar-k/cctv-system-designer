@@ -11,6 +11,8 @@ import type { Actions, PageServerLoad } from './$types';
 // A dummy verification gives unknown and unavailable accounts the same password work.
 const DUMMY_HASH = '$argon2id$v=19$m=65536,p=4,t=3$sx9OfkbP7UblTeX49Fi4wg$t7973Wnxfp5MTLV0P+u7QmNICPFiiedYg4Gl70ZUJeE';
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export const load: PageServerLoad = ({ locals, url }) => {
 	if (locals.user) redirect(303, homeForRole(locals.user.role));
 	return { passwordChanged: url.searchParams.get('password') === 'changed' };
@@ -19,23 +21,23 @@ export const load: PageServerLoad = ({ locals, url }) => {
 export const actions: Actions = {
 	default: async ({ request, cookies, url, getClientAddress }) => {
 		const data = await request.formData();
-		const identifier = String(data.get('identifier') ?? '').trim();
+		const email = String(data.get('email') ?? '').trim().toLowerCase();
 		const password = String(data.get('password') ?? '');
 		const remember = data.get('remember') === 'on';
-		const values = { identifier, remember };
+		const values = { email, remember };
 		const unsuccessful = () => fail(400, {
 			...values,
-			message: 'The username, email, or password is incorrect.'
+			message: 'The email or password is incorrect.'
 		});
 		const tooManyAttempts = () => fail(429, {
 			...values,
 			message: 'Too many sign-in attempts. Try again in a few minutes.'
 		});
 
-		if (!identifier || !password) {
-			return fail(400, { ...values, message: 'Enter your username or email and password.' });
+		if (!email || !password) {
+			return fail(400, { ...values, message: 'Enter your email address and password.' });
 		}
-		if (identifier.length > 255 || password.length > 1024 || identifier.includes('\0')) {
+		if (email.length > 255 || password.length > 1024 || email.includes('\0') || !EMAIL_PATTERN.test(email)) {
 			return unsuccessful();
 		}
 
@@ -44,8 +46,8 @@ export const actions: Actions = {
 			const ip = getClientAddress();
 			if (!await allowAuthAttempt('login', `ip:${ip}`, 30)) return tooManyAttempts();
 
-			const account = await findAccount(identifier);
-			const subject = account ? `account:${account.id}` : `identifier:${identifier.toLowerCase()}`;
+			const account = await findAccount(email);
+			const subject = account ? `account:${account.id}` : `email:${email}`;
 			if (!await allowAuthAttempt('login', `ip:${ip}:${subject}`, 10)) return tooManyAttempts();
 
 			const hash = account?.resetIssued ? account.temporaryPasswordHash : account?.passwordHash;

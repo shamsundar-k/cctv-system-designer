@@ -17,7 +17,7 @@ type Account = {
 	passwordHash: string;
 };
 
-export async function findAccount(identifier: string) {
+export async function findAccount(email: string) {
 	const result = await pool.query<Account & {
 		resetIssued: boolean;
 		temporaryPasswordHash: string | null;
@@ -26,8 +26,8 @@ export async function findAccount(identifier: string) {
 		CASE WHEN r.temporary_password_expires_at > NOW() AND r.recovery_token_hash IS NULL
 			THEN r.temporary_password_hash END AS "temporaryPasswordHash"
 		FROM users u LEFT JOIN password_reset_requests r ON r.user_id = u.id
-		WHERE LOWER(u.username) = LOWER($1) OR LOWER(u.email) = LOWER($1)
-		LIMIT 2`, [identifier]);
+		WHERE LOWER(u.email) = LOWER($1)
+		LIMIT 2`, [email]);
 
 	return result.rows.length === 1 ? result.rows[0] : null;
 }

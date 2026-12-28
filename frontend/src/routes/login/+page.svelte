@@ -34,14 +34,15 @@
 					</div>
 				{/if}
 
-				<label class="mb-[9px] text-[0.92rem] font-[750]" for="identifier">Username or email</label>
+				<label class="mb-[9px] text-[0.92rem] font-[750]" for="email">Email address</label>
 				<input
 					class="h-[54px] w-full rounded-[10px] border border-ui-border-default bg-ui-bg-elevated px-4 text-ui-text-primary outline-none transition-[border-color,box-shadow] duration-[160ms] focus:border-ui-border-focus focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-border-focus)_18%,transparent)]"
-					id="identifier"
-					name="identifier"
-					type="text"
-					autocomplete="username"
-					value={form?.identifier ?? ''}
+					id="email"
+					name="email"
+					type="email"
+					autocomplete="email"
+					maxlength="255"
+					value={form?.email ?? ''}
 					required
 				/>
 

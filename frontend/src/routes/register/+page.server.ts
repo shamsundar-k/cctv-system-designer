@@ -52,8 +52,8 @@ export const actions: Actions = {
 				await client.query(`SELECT pg_advisory_xact_lock(hashtext('register_user'))`);
 				const result = await client.query<{ username_taken: boolean; email_taken: boolean }>(
 					`SELECT
-						EXISTS (SELECT 1 FROM users WHERE LOWER($1) IN (LOWER(username), LOWER(email))) AS username_taken,
-						EXISTS (SELECT 1 FROM users WHERE LOWER($2) IN (LOWER(username), LOWER(email))) AS email_taken`,
+						EXISTS (SELECT 1 FROM users WHERE LOWER(username) = LOWER($1)) AS username_taken,
+						EXISTS (SELECT 1 FROM users WHERE LOWER(email) = LOWER($2)) AS email_taken`,
 					[username, email]
 				);
 				const existing = result.rows[0];
