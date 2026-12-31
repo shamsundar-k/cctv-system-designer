@@ -19,6 +19,9 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: Camera,
 	const muted = color('text-secondary');
 	const paper = color('bg-surface');
 	const accent = color('selected-border');
+	const blindInk = color('error');
+	const targetInk = color('success');
+	const maxInk = color('info');
 	const compass = { x: width - 39, y: 39, w: 62, h: 62 };
 	const occupied: Box[] = view === 'side' ? [] : [compass];
 	ctx.clearRect(0, 0, width, height);
@@ -146,29 +149,31 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: Camera,
 			if (subject) label(metres(subject.length()) + ' from mount', project(subject), 0, 22);
 		} else if (view === 'side') {
 			const lens = project(new Vector3(0, 0, heightM));
-			function dimension(a: Point, b: Point, text: string, dx: number, dy: number) {
+			function dimension(a: Point, b: Point, text: string, dx: number, dy: number, foreground = ink) {
 				const shift = (p: Point) => ({ x: p.x + dx, y: p.y + dy });
-				line(shift(a), shift(b), ink);
+				line(shift(a), shift(b), foreground);
 				for (const p of [a, b]) {
 					line(p, shift(p), muted);
-					dot(shift(p), 2.5, ink);
+					dot(shift(p), 2.5, foreground);
 				}
-				label(text, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dx, dy);
+				label(text, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dx, dy, foreground);
 			}
 			line({ x: 0, y: mount.y }, { x: width, y: mount.y }, muted);
 			if (model.groundVisible && model.near > 0.005)
-				dimension(mount, along(model.near), 'Blind ' + metres(model.near), 0, 22);
+				dimension(mount, along(model.near), 'Blind ' + metres(model.near), 0, 22, blindInk);
 			if (model.target.heightM === 0) {
-				dimension(mount, along(model.far), 'Target / Max ' + metres(model.far), 0, 52);
+				dimension(mount, along(model.far), 'Target / Max ' + metres(model.far), 0, 52, targetInk);
 			} else {
-				dimension(mount, along(model.far), 'Target ' + metres(model.far), 0, 52);
+				dimension(mount, along(model.far), 'Target ' + metres(model.far), 0, 52, targetInk);
 				if (model.topRayHitsGround && model.topGroundDistance !== null) {
-					dimension(mount, along(model.topGroundDistance), 'Max ' + metres(model.topGroundDistance), 0, 82);
+					dimension(mount, along(model.topGroundDistance), 'Max ' + metres(model.topGroundDistance), 0, 82, maxInk);
 				} else {
 					const text = model.topGroundDistance === null ? 'Max: no ground intersection'
 						: 'Max ' + metres(model.topGroundDistance) + ' (off view)';
-					label(text, along(model.far / 2), 0, 82);
+					label(text, along(model.far / 2), 0, 82, maxInk);
 				}
+				const target = project(new Vector3(model.target.eastM, model.target.northM, model.target.heightM));
+				dimension(along(model.far), target, 'Target height ' + metres(model.target.heightM), 26, 0, targetInk);
 			}
 			dimension(mount, lens, 'Camera height ' + metres(heightM), -26, 0);
 			label('VFOV ' + angle(vFovDeg) + '   ·   Tilt ' + angle(Math.abs(tiltDownDeg)) +
@@ -176,7 +181,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: Camera,
 		} else {
 			label('HFOV ' + angle(hFovDeg) + '   ·   Bearing ' + angle(bearingDeg), mount, 0, 38);
 			if (model.groundVisible && model.near > 0.005)
-				label('Blind ' + metres(model.near), along(model.near / 2), -48);
+				label('Blind ' + metres(model.near), along(model.near / 2), -48, 0, blindInk);
 			for (const zone of zones) {
 				if (!hasDoriBand(zone) || zone.distance === null) continue;
 				const p = along(zone.distance);

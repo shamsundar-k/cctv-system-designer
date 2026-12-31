@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { OrthographicCamera, Vector3 } from 'three';
 import { projectFov, sampleSettings } from './geometry.ts';
-import { fitDrawing, targetExtensionFactor } from './drawing-view.ts';
+import { fitDrawing, frustumBoundsPoints, frustumGeometry, targetExtensionFactor } from './drawing-view.ts';
 
 test('top view keeps north up and footprint corners in frame at varied bearings', () => {
 	for (const direction of [0, 45, 90, 225, 359]) {
@@ -51,6 +51,26 @@ test('extends the top ray to level ground within 250 m and uses a short continua
 			const camera = new OrthographicCamera();
 			fitDrawing(camera, view, model, 350, 480);
 			assert.ok(point.clone().project(camera).toArray().every(value => Math.abs(value) < 1));
+		}
+	}
+});
+
+test('fit includes the rendered lower rays when aiming high above the ground', () => {
+	for (const direction of [0, 90, 137, 270]) {
+		const model = projectFov({ ...sampleSettings, direction, targetHeight: 100 });
+		assert.ok(model && !model.groundVisible);
+		const { bottom } = frustumGeometry(model);
+		const bearing = direction * Math.PI / 180;
+		const forward = new Vector3(Math.sin(bearing), Math.cos(bearing), 0);
+		assert.ok(bottom.every(point => point.dot(forward) > model.topRayEndDistance));
+		for (const view of ['top', 'side'] as const) {
+			for (const [width, height] of [[350, 300], [1024, 500]]) {
+				const camera = new OrthographicCamera();
+				fitDrawing(camera, view, model, width, height);
+				for (const point of frustumBoundsPoints(model)) {
+					assert.ok(point.clone().project(camera).toArray().every(value => Math.abs(value) < 1));
+				}
+			}
 		}
 	}
 });

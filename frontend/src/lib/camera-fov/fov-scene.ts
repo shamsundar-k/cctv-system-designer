@@ -4,12 +4,11 @@ import {
 	LineSegments, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene,
 	Light, RepeatWrapping, SRGBColorSpace, Vector3, WebGLRenderer
 } from 'three';
-import { fitDrawing, targetExtensionFactor } from './drawing-view';
+import { fitDrawing, frustumBoundsPoints, frustumGeometry } from './drawing-view';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createCameraModel } from './camera-model';
 import { cameraViewLayer, configureCameraView } from './camera-view';
 import { createPeopleEditor, type EditorState } from './people-editor';
-import { cameraRays } from './camera-fov';
 import { groundGridStep, nearBlindArea, sameFraming, type Coverage } from './geometry';
 
 import { groundMeasure } from './ground-measure';
@@ -266,26 +265,25 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		fitView();
 	}
 
-	function fitView() {
-		if (!reference) return;
+	function fitCurrentView() {
+		if (!current) return;
+		measure.clear();
+		drawing.zoom = 1;
+		drawingOffset.set(0, 0, 0);
+		fitView(current);
+	}
+
+	function fitView(model = reference) {
+		if (!model) return;
 		if (view !== 'orbit') {
-			fitDrawing(drawing, view, reference, width, height);
+			fitDrawing(drawing, view, model, width, height);
 			drawing.position.add(drawingOffset);
 			drawing.updateMatrixWorld();
 			requestRender();
 			return;
 		}
 		const direction = customOrbit ? camera.position.clone().sub(controls.target) : orbitDirection;
-		const { target, optics } = reference;
-		const span = cameraRays(optics).right;
-		const points = [new Vector3(), new Vector3(0, 0, optics.heightM),
-			...[-1, 1].map(sign => new Vector3(target.eastM, target.northM, target.heightM)
-				.addScaledVector(span, sign * target.widthM / 2)),
-			...reference.footprint.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0))
-		];
-		const extension = targetExtensionFactor(reference);
-		if (extension > 0) points.push(new Vector3(target.eastM * (1 + extension), target.northM * (1 + extension),
-			Math.max(0, target.heightM + extension * (target.heightM - optics.heightM))));
+		const points = frustumBoundsPoints(model);
 		modelBounds.setFromPoints(points);
 		modelBounds.getCenter(controls.target);
 		frameRadius = Math.max(0.15, modelBounds.getSize(new Vector3()).length() / 2);
@@ -355,7 +353,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 
 	function setModel(model: Coverage, framing: Coverage) {
 		current = model;
-		const { optics, footprint: coverage } = model;
+		const { optics } = model;
 		const { heightM } = optics;
 		setGrid(groundGridStep(framing.reach));
 		configureCameraView(installed, optics, gridStep * 10);
@@ -368,14 +366,8 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 			installed.far = radius * 2;
 			installed.updateProjectionMatrix();
 		}
-		const rays = cameraRays(optics);
-		const origin = new Vector3(0, 0, heightM);
-		const corners = coverage.vertices.map(({ eastM, northM }) => new Vector3(eastM, northM, 0));
-		const { eastM, northM, heightM: targetHeight, widthM } = model.target;
-		const target = new Vector3(eastM, northM, targetHeight);
-		const targetVector = target.clone().sub(origin);
-		const targetDepth = targetVector.dot(rays.forward);
-		const targetGround = new Vector3(eastM, northM, 0);
+		const { rays, origin, corners, target, targetGround, targetDepth, targetLeft, targetRight, bottom, extensionEnd } = frustumGeometry(model);
+		const targetHeight = model.target.heightM;
 		footprint.visible = groundEdges.visible = model.groundVisible;
 		setPoints(footprint.geometry, corners);
 		const blindCorners = nearBlindArea(model);
@@ -391,10 +383,6 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		}
 		// The pole remains the survey origin for every ground point.
 		const lens = device.place(origin, rays, Math.min(heightM * 0.3, gridStep * 0.29));
-		const targetLeft = target.clone().addScaledVector(rays.right, -widthM / 2);
-		const targetRight = target.clone().addScaledVector(rays.right, widthM / 2);
-		const bottom = model.groundVisible ? corners.slice(2) : rays.corners.slice(2).map(({ direction }) =>
-			origin.clone().addScaledVector(direction, targetDepth / direction.dot(rays.forward)));
 		const vertices = [lens, targetLeft, targetRight, ...bottom];
 		for (const part of frustum) setPoints(part.geometry, vertices);
 		const extendSides = model.groundVisible && targetHeight > 0;
@@ -407,17 +395,14 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 		aim.computeLineDistances();
 		targetGuide.visible = targetHeight > 0;
 		if (targetGuide.visible) setPoints(targetGuide.geometry, [target, targetGround]);
-		const extension = targetExtensionFactor(model);
-		targetExtension.visible = extension > 0 && !model.topRayHitsGround;
-		solidTargetExtension.visible = extension > 0 && model.topRayHitsGround;
-		if (extension > 0) {
-			const end = target.clone().addScaledVector(targetVector, extension);
-			end.z = model.topRayHitsGround ? 0 : Math.max(0, end.z);
+		targetExtension.visible = extensionEnd !== null && !model.topRayHitsGround;
+		solidTargetExtension.visible = extensionEnd !== null && model.topRayHitsGround;
+		if (extensionEnd) {
 			if (solidTargetExtension.visible) {
-				setPoints(solidTargetExtension.geometry, [target, end]);
+				setPoints(solidTargetExtension.geometry, [target, extensionEnd]);
 			} else {
-				setPoints(targetExtension.geometry, [target, end]);
-				const dash = target.distanceTo(end) / 12;
+				setPoints(targetExtension.geometry, [target, extensionEnd]);
+				const dash = target.distanceTo(extensionEnd) / 12;
 				targetExtension.material.dashSize = dash;
 				targetExtension.material.gapSize = dash * 0.6;
 				targetExtension.computeLineDistances();
@@ -532,7 +517,7 @@ export function createFovScene(canvas: HTMLCanvasElement, overlay: HTMLCanvasEle
 	return {
 		editor,
 		movePlacement: measure.move, confirmPlacement: measure.confirm,
-		setModel, setLayers, setDori, highlightDori, setRecordingWidth, setView, setPreview, zoomView, panView, rotateView, requestRender,
+		setModel, setLayers, setDori, highlightDori, setRecordingWidth, setView, setPreview, fitCurrentView, zoomView, panView, rotateView, requestRender,
 		dispose() {
 			dimensions.disconnect();
 			theme.disconnect();

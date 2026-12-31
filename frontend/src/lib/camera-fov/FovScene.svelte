@@ -34,6 +34,11 @@
 		viewer?.setView(next);
 	}
 
+	function fitToView() {
+		stopPan();
+		viewer?.fitCurrentView();
+	}
+
 	function stopPan() {
 		if (panDrag && canvas.hasPointerCapture(panDrag.id)) canvas.releasePointerCapture(panDrag.id);
 		panDrag = null;
@@ -224,7 +229,7 @@
 			case 'Delete': viewer.editor.deleteSelected(); break;
 			case 'p': case 'P': viewer.editor.cycle(); break;
 			case 'm': case 'M': if (editor.selection && !editor.dragging) startPlacement('move'); break;
-			case 'Home': chooseView(view); break;
+			case 'Home': fitToView(); break;
 			default: return;
 		}
 		event.preventDefault();
@@ -271,16 +276,18 @@
 	<div class="drawing flex min-h-0 min-w-0 flex-col">
 	<div bind:offsetHeight={viewportTop} hidden={unavailable} class="toolbar flex flex-wrap items-center justify-between gap-2 border-b border-ui-border-subtle bg-ui-bg-elevated px-3 py-2">
 		<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-			<div class="flex items-center gap-1.5 border-r border-ui-border-default pr-3" role="group" aria-label="3D viewpoint">
-				{#each views as mode}
-					<button type="button" class={controlsClass} disabled={!ready} aria-pressed={view === mode}
-						onclick={() => chooseView(mode)}>
-						<svg viewBox="0 0 24 24" aria-hidden="true">
-							<path d={mode === 'orbit' ? 'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10' : mode === 'top' ? 'M2 12l10-6 10 6-10 6z' : 'M3 20V5l18 15H3z'} />
-						</svg>
-						{mode === 'orbit' ? 'Orbit' : mode === 'top' ? 'Top' : 'Side'}
-					</button>
-				{/each}
+			<div class="border-r border-ui-border-default pr-3">
+				<div class="view-selector inline-flex rounded-md border border-ui-border-default bg-ui-bg-subtle" role="group" aria-label="3D viewpoint">
+					{#each views as mode}
+						<button type="button" class="min-h-[34px] px-2.5 text-xs hover:bg-ui-interactive-hover focus-visible:-outline-offset-2" disabled={!ready} aria-pressed={view === mode}
+							onclick={() => chooseView(mode)}>
+							<svg viewBox="0 0 24 24" aria-hidden="true">
+								<path d={mode === 'orbit' ? 'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10' : mode === 'top' ? 'M2 12l10-6 10 6-10 6z' : 'M3 20V5l18 15H3z'} />
+							</svg>
+							{mode === 'orbit' ? 'Orbit' : mode === 'top' ? 'Top' : 'Side'}
+						</button>
+					{/each}
+				</div>
 			</div>
 			<div class="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Scene tools">
 				<button type="button" class={controlsClass} aria-pressed={panMode} disabled={!ready || !model || !!placing || editor.dragging}
@@ -339,7 +346,9 @@
 			<button type="button" class={controlsClass} onclick={cancelPlacement}>Cancel placement</button>
 		{/if}
 		<div class="flex gap-1.5" role="group" aria-label="3D zoom">
-			<button type="button" class={controlsClass} aria-label="Reset view" title="Reset view" disabled={!ready} onclick={() => chooseView(view)}>↺</button>
+			<button type="button" class={controlsClass} aria-label="Fit to view" title="Fit to view (Home)" disabled={!ready || !model || !!placing || editor.dragging} onclick={fitToView}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6M15 3h6v6M21 15v6h-6M3 15v6h6M8 8h8v8H8z"/></svg>Fit
+			</button>
 			<button type="button" class={controlsClass} aria-label="Zoom out" disabled={!ready} onclick={() => viewer?.zoomView(1.25)}>−</button>
 			<button type="button" class={controlsClass} aria-label="Zoom in" disabled={!ready} onclick={() => viewer?.zoomView(0.8)}>+</button>
 		</div>
@@ -415,6 +424,10 @@
 	.tabs button[aria-pressed=true] { border-color: var(--color-primary); color: var(--color-primary); }
 	.tabs svg, .toolbar svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linejoin: round; }
 	.toolbar [aria-pressed=true] { background: var(--color-interactive-hover); color: var(--color-primary); border-color: var(--color-selected-border); }
+	.view-selector button + button { border-left: 1px solid var(--color-border-default); }
+	.view-selector button:first-child { border-radius: 5px 0 0 5px; }
+	.view-selector button:last-child { border-radius: 0 5px 5px 0; }
+	.toolbar .view-selector button[aria-pressed=true] { background: var(--color-primary); color: var(--color-on-primary); }
 	.toolbar .add { background: var(--color-primary); color: var(--color-on-primary); }
 	.toolbar .add:hover { background: var(--color-primary-hover); }
 	.toolbar button:disabled { opacity: .6; cursor: default; }
