@@ -30,6 +30,8 @@ export function fitDrawing(camera: OrthographicCamera, view: 'top' | 'side', mod
 	const focus = plan ? centre : forward.multiplyScalar(centre.x).addScaledVector(up, centre.y);
 	const scale = Math.max(size.x / Math.max(width * 0.6, width - 180),
 		size.y / Math.max(height * 0.55, height - 150), 0.001);
+	// Leave room below the elevation for the three ground-distance dimensions.
+	if (!plan) focus.addScaledVector(up, -30 * scale);
 	const depth = Math.max(100, model.reach, optics.heightM, target.heightM) * 3;
 	camera.position.copy(focus).addScaledVector(plan ? up : right, depth);
 	camera.up.copy(plan ? new Vector3(0, 1, 0) : up);

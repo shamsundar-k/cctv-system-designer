@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { onDestroy, tick, untrack } from 'svelte';
+	import CameraPhoto from './CameraPhoto.svelte';
 	import { cameraPhotoAccept, cameraPhotoMaxBytes } from './photo.ts';
 	import { catalogAction } from './catalog.ts';
 	import { measurementLimits, modelFields, specificationGroups, type CameraMake, type ModelFields } from './fields.ts';
@@ -258,11 +259,10 @@
 		<section class="form-section" aria-labelledby="photo-title">
 			<h2 id="photo-title">Camera photo <span>(optional)</span></h2>
 			<div class="photo-layout">
-				{#if preview || (photoUrl && !removePhoto)}
-					<div class="photo-preview">
-						<img src={preview || photoUrl} alt="Selected camera" />
-					</div>
-				{/if}
+				<div class="photo-preview">
+					<CameraPhoto src={preview || (!removePhoto ? photoUrl : undefined)} alt="Selected camera"
+						class="h-full w-full object-contain" />
+				</div>
 				<div class="photo-controls">
 					<label for="camera-photo">{photoUrl && !removePhoto ? 'Choose a replacement photo' : 'Choose a photo'}</label>
 					<input id="camera-photo" name="photo" type="file" accept={cameraPhotoAccept} bind:this={photoInput}
@@ -317,7 +317,6 @@
 	.photo-layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; }
 	.photo-controls { flex: 1 1 250px; min-width: 0; }
 	.photo-preview { display: grid; width: min(160px, 100%); aspect-ratio: 4 / 3; place-items: center; border-radius: 8px; background: var(--color-bg-subtle); overflow: hidden; }
-	.photo-preview img { width: 100%; height: 100%; object-fit: contain; }
 	.hint { margin: 5px 0 0; }
 	.filename { overflow-wrap: anywhere; }
 	.remove-photo { display: flex; gap: 8px; align-items: center; margin-top: 12px; }

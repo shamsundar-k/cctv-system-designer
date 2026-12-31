@@ -4,12 +4,13 @@ import { isCameraModelId, modelFields, type CameraMake } from '#lib/cameras/fiel
 import { requireAdmin } from './authorization';
 import { pool } from './db';
 
+// JSON field access also supports databases awaiting migration 013.
 export async function loadCatalog(params: URLSearchParams, manage = false) {
 	const { q, make, status } = catalogFilters(params, manage);
 	const [models, makes] = await Promise.all([
 		pool.query<CameraModelSummary>(`
 			SELECT cm.id::text, cm.make_id::text, mk.name AS make_name, cm.model,
-			       cm.resolution_mp, cm.resolution_x, cm.resolution_y, cm.is_active, cm.photo_key IS NOT NULL AS has_photo
+			       cm.resolution_mp, cm.resolution_x, cm.resolution_y, cm.is_active, (to_jsonb(cm)->>'photo_key') IS NOT NULL AS has_photo
 			FROM camera_model cm JOIN camera_makes mk ON mk.id = cm.make_id
 			WHERE ($1::boolean OR (cm.is_active AND mk.is_active))
 			  AND ($2::bigint IS NULL OR cm.make_id = $2)
@@ -35,7 +36,7 @@ export async function loadModel(id: string, manage = false) {
 	const { rows } = await pool.query<CameraModelDetails & { estimated_sensor_dimensions_mm?: unknown }>(`
 		SELECT cm.id::text, ${modelFields.map((field) => `cm.${field}::text AS ${field}`).join(', ')},
 		       ${manage ? 'cm.estimated_sensor_dimensions_mm,' : ''}
-		       mk.name AS make_name, cm.is_active, mk.is_active AS make_is_active, cm.photo_key IS NOT NULL AS has_photo
+		       mk.name AS make_name, cm.is_active, mk.is_active AS make_is_active, (to_jsonb(cm)->>'photo_key') IS NOT NULL AS has_photo
 		FROM camera_model cm JOIN camera_makes mk ON mk.id = cm.make_id
 		WHERE cm.id = $1 AND ($2::boolean OR (cm.is_active AND mk.is_active))
 	`, [id, manage]);

@@ -136,32 +136,35 @@ export const actions: Actions = {
 		if (Object.keys(errors).length || photoError) return fail(400, { values, errors, photoError });
 
 		const parameters = [...modelFields.map((key) => values[key] || null), estimateModelSensor(values)];
+		const changePhoto = Boolean(photo || removePhoto);
 		const photoParameter = `$${parameters.length + 1}::text`;
 		let newPhotoKey: string | null = null;
 		let priorPhotoKey: string | null = null;
 		try {
-			if (photo) newPhotoKey = await storeCameraModelPhoto(photo);
-			const changePhoto = Boolean(newPhotoKey || removePhoto);
 			const rowCount = await withTransaction(async (client) => {
 				if (edit && changePhoto) {
 					const { rows } = await client.query<{ photo_key: string | null }>(
 						'SELECT photo_key FROM camera_model WHERE id = $1 FOR UPDATE', [edit]
 					);
 					priorPhotoKey = rows[0]?.photo_key ?? null;
+				} else if (changePhoto) {
+					await client.query('SELECT photo_key FROM camera_model LIMIT 0');
 				}
+				if (photo) newPhotoKey = await storeCameraModelPhoto(photo);
+				const saveParameters = changePhoto ? [...parameters, newPhotoKey] : parameters;
 				const result = edit
 					? await client.query(`
 					UPDATE camera_model cm
 					SET (${savedFields.join(', ')}) = (${modelParameters.join(', ')}),
-					    photo_key = CASE WHEN $${parameters.length + 2}::boolean THEN ${photoParameter} ELSE cm.photo_key END,
+					    ${changePhoto ? `photo_key = ${photoParameter},` : ''}
 					    updated_at = NOW()
 					FROM camera_makes mk
-					WHERE cm.id = $${parameters.length + 3} AND mk.id = $1
-					  AND (mk.is_active OR cm.make_id = mk.id)`, [...parameters, newPhotoKey, changePhoto, edit])
+					WHERE cm.id = $${saveParameters.length + 1} AND mk.id = $1
+					  AND (mk.is_active OR cm.make_id = mk.id)`, [...saveParameters, edit])
 					: await client.query(`
-					INSERT INTO camera_model (${savedFields.join(', ')}, photo_key)
-					SELECT mk.id, ${modelParameters.slice(1).join(', ')}, ${photoParameter}
-					FROM camera_makes mk WHERE mk.id = $1 AND mk.is_active`, [...parameters, newPhotoKey]);
+					INSERT INTO camera_model (${savedFields.join(', ')}${changePhoto ? ', photo_key' : ''})
+					SELECT mk.id, ${modelParameters.slice(1).join(', ')}${changePhoto ? `, ${photoParameter}` : ''}
+					FROM camera_makes mk WHERE mk.id = $1 AND mk.is_active`, saveParameters);
 				return result.rowCount;
 			});
 			if (!rowCount) {
@@ -171,6 +174,7 @@ export const actions: Actions = {
 		} catch (cause) {
 			if (newPhotoKey) await cleanUncommittedCameraModelPhoto(newPhotoKey);
 			if (cause && typeof cause === 'object' && 'code' in cause) {
+				if (changePhoto && cause.code === '42703') return fail(503, { values, photoError: 'Photo uploads require database migration 013. You can clear the photo selection and save the camera without a photo.' });
 				if (cause.code === '23505') return fail(409, { values, errors: { model: 'This make already has a model with that name.' } });
 				if (cause.code === '23503') return fail(409, { values, errors: { make_id: 'This make is no longer available.' } });
 				if (cause.code === '22001') return fail(400, { values, errors: { model: 'Use up to 200 characters after uppercasing.' } });

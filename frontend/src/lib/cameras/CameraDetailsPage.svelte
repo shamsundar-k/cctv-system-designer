@@ -3,6 +3,7 @@
 	import CameraModelDetails from './CameraModelDetails.svelte';
 	import type { CameraModelDetails as Model } from './catalog';
 	import { cameraPhotoHref } from './photo';
+	import CameraPhoto from './CameraPhoto.svelte';
 
 	let { model, back, backLabel = 'Back to catalog', actions }: {
 		model: Model; back: string; backLabel?: string; actions?: Snippet;
@@ -21,10 +22,8 @@
 	</div>
 	{#if actions}<div class="flex flex-wrap items-center gap-3">{@render actions()}</div>{/if}
 </header>
-{#if model.has_photo}
-	<figure class="mb-6 grid max-w-md place-items-center rounded-xl border border-ui-border-default bg-ui-bg-elevated p-4">
-		<img src={cameraPhotoHref(model.id)} alt={`${model.make_name} ${model.model}`}
-			class="block max-h-72 max-w-full object-contain" />
-	</figure>
-{/if}
+<figure class="mb-6 grid max-w-md place-items-center rounded-xl border border-ui-border-default bg-ui-bg-elevated p-4">
+	<CameraPhoto src={model.has_photo ? cameraPhotoHref(model.id) : undefined} alt={`${model.make_name} ${model.model}`}
+		class="block max-h-72 max-w-full object-contain" />
+</figure>
 <CameraModelDetails {model} />

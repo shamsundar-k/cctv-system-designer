@@ -2,7 +2,7 @@ import { Vector3, type Camera } from 'three';
 import type { Coverage } from './geometry';
 import type { Layers } from './layers';
 import type { View } from './fov-scene';
-import { groundPixelDensity, hasDoriBand, type DoriZone } from './dori';
+import { groundPixelDensity, hasDoriBand, type DoriZone } from './dori.ts';
 
 type Point = { x: number; y: number };
 type Box = Point & { w: number; h: number };
@@ -158,6 +158,15 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, camera: Camera,
 			line({ x: 0, y: mount.y }, { x: width, y: mount.y }, muted);
 			if (model.groundVisible && model.near > 0.005)
 				dimension(mount, along(model.near), 'Blind ' + metres(model.near), 0, 22);
+			dimension(mount, along(model.far), 'Target ' + metres(model.far), 0, 52);
+			if (model.topRayHitsGround && model.topGroundDistance !== null) {
+				dimension(mount, along(model.topGroundDistance), 'Max ' + metres(model.topGroundDistance), 0, 82);
+			} else {
+				const text = model.topGroundDistance === null ? 'Max: no ground intersection'
+					: 'Max ' + metres(model.topGroundDistance) + ' (off view)';
+				label(text, along(model.far / 2), 0, 82);
+			}
+			dimension(mount, lens, 'Camera height ' + metres(heightM), -26, 0);
 			label('VFOV ' + angle(vFovDeg) + '   ·   Tilt ' + angle(Math.abs(tiltDownDeg)) +
 				(tiltDownDeg < 0 ? ' up' : ' down'), lens, 84, -38);
 		} else {
