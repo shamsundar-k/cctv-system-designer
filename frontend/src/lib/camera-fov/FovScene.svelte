@@ -270,60 +270,64 @@
 	</aside>
 	<div class="drawing flex min-h-0 min-w-0 flex-col">
 	<div bind:offsetHeight={viewportTop} hidden={unavailable} class="toolbar flex flex-wrap items-center justify-between gap-2 border-b border-ui-border-subtle bg-ui-bg-elevated px-3 py-2">
-		<div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="3D viewpoint">
-			{#each views as mode}
-				<button type="button" class={controlsClass} disabled={!ready} aria-pressed={view === mode}
-					onclick={() => chooseView(mode)}>
-					<svg viewBox="0 0 24 24" aria-hidden="true">
-						<path d={mode === 'orbit' ? 'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10' : mode === 'top' ? 'M2 12l10-6 10 6-10 6z' : 'M3 20V5l18 15H3z'} />
-					</svg>
-					{mode === 'orbit' ? 'Orbit' : mode === 'top' ? 'Top' : 'Side'}
+		<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+			<div class="flex items-center gap-1.5 border-r border-ui-border-default pr-3" role="group" aria-label="3D viewpoint">
+				{#each views as mode}
+					<button type="button" class={controlsClass} disabled={!ready} aria-pressed={view === mode}
+						onclick={() => chooseView(mode)}>
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path d={mode === 'orbit' ? 'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10' : mode === 'top' ? 'M2 12l10-6 10 6-10 6z' : 'M3 20V5l18 15H3z'} />
+						</svg>
+						{mode === 'orbit' ? 'Orbit' : mode === 'top' ? 'Top' : 'Side'}
+					</button>
+				{/each}
+			</div>
+			<div class="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Scene tools">
+				<button type="button" class={controlsClass} aria-pressed={panMode} disabled={!ready || !model || !!placing || editor.dragging}
+					title="Pan the view by dragging or using the arrow keys. Shift-drag also pans."
+					onclick={() => { panMode = !panMode; canvas.focus({ preventScroll: true }); }}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg>Pan
 				</button>
-			{/each}
-			<button type="button" class={controlsClass} aria-pressed={panMode} disabled={!ready || !model || !!placing || editor.dragging}
-				title="Pan the view by dragging or using the arrow keys. Shift-drag also pans."
-				onclick={() => { panMode = !panMode; canvas.focus({ preventScroll: true }); }}>
-				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg>Pan
-			</button>
-			<button type="button" class={controlsClass} aria-pressed={layers.measure && view !== 'side'} disabled={!ready || view === 'side'}
-				title="Measure ground distance in Orbit or Top" onclick={() => layers.measure = !layers.measure}>
-				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16L16 2l6 6L8 22zM6 12l3 3m1-7 3 3m1-7 3 3"/></svg>Measure
-			</button>
-			<details class="relative" bind:this={layerMenu} onfocusout={event => {
-				if (!event.currentTarget.contains(event.relatedTarget as Node | null)) layerMenu.open = false;
-			}}>
-				<summary class={controlsClass}>
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Layers ▾
-				</summary>
-				<div class="layer-options absolute top-full z-20 mt-1 grid w-52 gap-3 rounded-lg border border-ui-border-default bg-ui-bg-elevated p-3 text-xs shadow-lg">
-					{#each keys as key}
+				<button type="button" class={controlsClass} aria-pressed={layers.measure && view !== 'side'} disabled={!ready || view === 'side'}
+					title="Measure ground distance in Orbit or Top" onclick={() => layers.measure = !layers.measure}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16L16 2l6 6L8 22zM6 12l3 3m1-7 3 3m1-7 3 3"/></svg>Measure
+				</button>
+				<details class="relative" bind:this={layerMenu} onfocusout={event => {
+					if (!event.currentTarget.contains(event.relatedTarget as Node | null)) layerMenu.open = false;
+				}}>
+					<summary class={controlsClass}>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Layers ▾
+					</summary>
+					<div class="layer-options absolute top-full z-20 mt-1 grid w-52 gap-3 rounded-lg border border-ui-border-default bg-ui-bg-elevated p-3 text-xs shadow-lg">
+						{#each keys as key}
+							<label class="flex cursor-pointer items-center gap-1.5">
+								<input type="checkbox" class="size-4 accent-ui-selected-border" bind:checked={layers[key]} disabled={!ready} />
+								{layerNames[key]}
+							</label>
+						{/each}
 						<label class="flex cursor-pointer items-center gap-1.5">
-							<input type="checkbox" class="size-4 accent-ui-selected-border" bind:checked={layers[key]} disabled={!ready} />
-							{layerNames[key]}
+							<input type="checkbox" class="size-4 accent-ui-selected-border" checked={showDori && doriAvailable}
+								onchange={event => { showDori = event.currentTarget.checked; }} disabled={!ready || !doriAvailable} />
+							Estimated DORI zones
 						</label>
-					{/each}
-					<label class="flex cursor-pointer items-center gap-1.5">
-						<input type="checkbox" class="size-4 accent-ui-selected-border" checked={showDori && doriAvailable}
-							onchange={event => { showDori = event.currentTarget.checked; }} disabled={!ready || !doriAvailable} />
-						Estimated DORI zones
-					</label>
-				</div>
-			</details>
-			<div class="relative" onfocusout={event => {
-				if (!event.currentTarget.contains(event.relatedTarget as Node | null)) addObjectsOpen = false;
-			}}>
-				<button type="button" bind:this={addObjectsButton} class="add {controlsClass}"
-					disabled={!ready || !model || !!placing || editor.dragging}
-					aria-expanded={addObjectsOpen} aria-controls={addObjectsId}
-					onclick={() => addObjectsOpen = !addObjectsOpen} onkeydown={dismissAddObjects}>
-					+ Add object <span aria-hidden="true">▾</span>
-				</button>
-				<div id={addObjectsId} hidden={!addObjectsOpen}
-					class="absolute left-0 top-full z-20 mt-1 min-w-full rounded-md border border-ui-border-default bg-ui-bg-elevated p-1 shadow-md">
-					<button type="button" class="block w-full rounded px-3 py-2 text-left text-xs hover:bg-ui-interactive-hover"
-						onclick={() => startPlacement('person')} onkeydown={dismissAddObjects}>Person</button>
-					<button type="button" class="block w-full rounded px-3 py-2 text-left text-xs hover:bg-ui-interactive-hover"
-						onclick={() => startPlacement('wall')} onkeydown={dismissAddObjects}>Wall</button>
+					</div>
+				</details>
+				<div class="relative" onfocusout={event => {
+					if (!event.currentTarget.contains(event.relatedTarget as Node | null)) addObjectsOpen = false;
+				}}>
+					<button type="button" bind:this={addObjectsButton} class="add {controlsClass}"
+						disabled={!ready || !model || !!placing || editor.dragging}
+						aria-expanded={addObjectsOpen} aria-controls={addObjectsId}
+						onclick={() => addObjectsOpen = !addObjectsOpen} onkeydown={dismissAddObjects}>
+						+ Add object <span aria-hidden="true">▾</span>
+					</button>
+					<div id={addObjectsId} hidden={!addObjectsOpen}
+						class="absolute left-0 top-full z-20 mt-1 min-w-full rounded-md border border-ui-border-default bg-ui-bg-elevated p-1 shadow-md">
+						<button type="button" class="block w-full rounded px-3 py-2 text-left text-xs hover:bg-ui-interactive-hover"
+							onclick={() => startPlacement('person')} onkeydown={dismissAddObjects}>Person</button>
+						<button type="button" class="block w-full rounded px-3 py-2 text-left text-xs hover:bg-ui-interactive-hover"
+							onclick={() => startPlacement('wall')} onkeydown={dismissAddObjects}>Wall</button>
+					</div>
 				</div>
 			</div>
 		</div>
