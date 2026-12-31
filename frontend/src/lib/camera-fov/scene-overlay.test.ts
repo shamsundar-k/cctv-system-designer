@@ -15,11 +15,11 @@ test('side view labels target, maximum ground distance and camera height at narr
 	});
 
 	for (const [width, height] of [[350, 300], [1000, 400]]) {
-		for (const [targetHeight, maximum] of [
-			[0, 'Max 30 m'],
-			[2, 'Max 60 m'],
-			[3.8, 'Max 600 m (off view)'],
-			[4, 'Max: no ground intersection']
+		for (const [targetHeight, distances] of [
+			[0, ['Target / Max 30 m']],
+			[2, ['Target 30 m', 'Max 60 m']],
+			[3.8, ['Target 30 m', 'Max 600 m (off view)']],
+			[4, ['Target 30 m', 'Max: no ground intersection']]
 		] as const) {
 			const model = projectFov({ ...sampleSettings, targetHeight });
 			assert.ok(model);
@@ -35,9 +35,10 @@ test('side view labels target, maximum ground distance and camera height at narr
 
 			fitDrawing(camera, 'side', model, width, height);
 			drawOverlay(ctx, camera, width, height, 0, 'side', [], undefined, model, defaultLayers, null, null, null);
-			for (const expected of ['Target 30 m', maximum, 'Camera height 4 m']) {
+			for (const expected of [...distances, 'Camera height 4 m']) {
 				assert.ok(labels.includes(expected), `Missing ${expected} at ${width} × ${height}: ${labels.join(', ')}`);
 			}
+			assert.deepEqual(labels.filter(text => /^(Target |Max[: ])/.test(text)), distances);
 
 			labels.length = 0;
 			drawOverlay(ctx, camera, width, height, 0, 'side', [], undefined, model, { ...defaultLayers, dimensions: false }, null, null, null);
