@@ -3,9 +3,11 @@
 	import { elementTypes, filterInventoryItems, folderOptions, matchingInventoryFolders, type InventoryElement,
 		type InventoryElementType, type InventoryFolder, type InventoryView } from './inventory.ts';
 
-	let { items, folders, view, destination, selectedId, availableTypes = elementTypes.map(type => type.type),
+	let { items, folders, view, destination, selectedId, cascade = false, onFolderColor, availableTypes = ['camera','line','zone','measurement'],
 		folderNameMaxLength = 60, canZoom = true, itemDetails, onView, onDestination, onSelect, onProperties,
 		onZoom, onMove, onDelete, onCreateFolder, onRemoveFolder }: {
+		cascade?:boolean;
+		onFolderColor?:(id:string,color:string)=>void;
 		items: Item[];
 		folders: Folder[];
 		view: InventoryView;
@@ -135,7 +137,7 @@
 	{#each visibleFolders.filter((folder) => (folder.parentId ?? undefined) === parentId) as folder (folder.id)}
 		<div class="relative">
 			<details open>
-				<summary class="cursor-pointer truncate rounded py-1.5 pr-8 text-xs font-bold hover:bg-ui-interactive-hover" title={folder.name}>{folder.name}</summary>
+				<summary class="cursor-pointer truncate rounded py-1.5 pr-8 text-xs font-bold hover:bg-ui-interactive-hover" style:color={folder.style?.color} title={folder.name}>{folder.name}</summary>
 				<div class="ml-1.5 border-l border-ui-border-subtle pl-1.5">
 					{@render folderRows(folder.id)}
 					<ul>
@@ -180,6 +182,9 @@
 	{:else if target && 'folder' in target}
 		{@const folder = target.folder}
 		<button type="button" class={menuButton} onclick={() => edit({ kind: 'new', parentId: folder.id })}>New subfolder</button>
+		{#if onFolderColor}
+			<label class={menuButton}>Folder color <input type="color" value={folder.style?.color ?? '#0284c7'} onchange={e=>onFolderColor?.(folder.id,e.currentTarget.value)} /></label>
+		{/if}
 		<button type="button" class="{menuButton} text-ui-error" onclick={() => edit({ kind: 'remove', folder })}>Remove folder</button>
 	{/if}
 </div>
@@ -197,7 +202,7 @@
 		{:else if action?.kind === 'delete'}
 			<p class="text-sm text-ui-text-secondary">This removes the element from the project and the map.</p>
 		{:else if action?.kind === 'remove'}
-			<p class="text-sm text-ui-text-secondary">Elements and subfolders will move up one level.</p>
+			<p class="text-sm text-ui-text-secondary">{cascade ? 'This deletes all nested folders and their elements when you save.' : 'Elements and subfolders will move up one level.'}</p>
 		{/if}
 		<div class="flex justify-end gap-2">
 			<button type="button" class={smallButton} onclick={() => dialog.close()}>Cancel</button>

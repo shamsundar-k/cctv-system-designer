@@ -20,7 +20,7 @@ function inventory(): ProjectDesignSnapshot {
 	const first = { ...createCameraDraft([], model, [77.59, 12.97], '2')!, name: 'Entrance Camera' };
 	const second = { ...createCameraDraft([first], model, [77.60, 12.98], '3')!, name: 'Parking Camera' };
 	const third = { ...createCameraDraft([first, second], model, [77.61, 12.99])!, name: 'Root Camera' };
-	return { revision, folders, cameras: [first, second, third] };
+	return { revision, shapes: [], folders, cameras: [first, second, third] };
 }
 
 test('folder paths support production null roots and lab undefined roots', () => {
@@ -69,26 +69,26 @@ test('moving a camera changes only its folder and permits moving it back to the 
 	assert.equal(moveCameraToFolder(camera, '2', folders), camera);
 });
 
-test('removing a folder reparents direct children and cameras without deleting other project elements', () => {
+test('removing a folder removes its entire subtree and preserves unrelated elements', () => {
 	const snapshot = inventory();
 	const removed = removeProjectFolder(snapshot.folders, snapshot.cameras, '2');
 	assert.ok(removed);
 	assert.equal(removed.parentId, '1');
-	assert.deepEqual(removed.folders.map(folder => [folder.id, folder.parentId]), [['1', null], ['3', '1'], ['4', null]]);
-	assert.deepEqual(removed.cameras.map(camera => camera.folderId), ['1', '3', null]);
-	assert.deepEqual(removed.cameras.map(camera => camera.id), snapshot.cameras.map(camera => camera.id));
-	assert.equal(validateProjectDesign({ revision, folders: removed.folders, cameras: removed.cameras }), null);
+	assert.deepEqual(removed.folders.map(folder => [folder.id, folder.parentId]), [['1', null], ['4', null]]);
+	assert.deepEqual(removed.cameras.map(camera => camera.folderId), [null]);
+	assert.deepEqual(removed.cameras.map(camera => camera.id), [snapshot.cameras[2].id]);
+	assert.equal(validateProjectDesign({ revision, shapes: [], folders: removed.folders, cameras: removed.cameras }), null);
 	assert.equal(removeProjectFolder(snapshot.folders, snapshot.cameras, '9'), null);
 	const rootRemoved = removeProjectFolder(removed.folders, removed.cameras, '1');
 	assert.ok(rootRemoved);
 	assert.equal(rootRemoved.parentId, null);
-	assert.equal(rootRemoved.folders.find(folder => folder.id === '3')?.parentId, null);
+	assert.equal(rootRemoved.folders.find(folder => folder.id === '3'), undefined);
 	assert.equal(rootRemoved.cameras[0].folderId, null);
 });
 
 test('saving remaps selected camera, destination folder and hidden coverage to database IDs', () => {
 	const snapshot = inventory();
-	const saved = { ...snapshot, models: [model], folders: [...snapshot.folders, { id: '20', name: 'New folder', parentId: null }],
+	const saved = { ...snapshot, thresholds:snapshot.cameras[0].doriThresholds, models: [model], folders: [...snapshot.folders, { id: '20', name: 'New folder', parentId: null }],
 		cameras: [{ ...snapshot.cameras[0], id: '30', folderId: '20' }] };
 	const oldCameraId = snapshot.cameras[0].id;
 	const selection = remapProjectDesignSelection(saved, { cameras: { [oldCameraId]: '30' }, folders: { 'new:folder-1': '20' } },

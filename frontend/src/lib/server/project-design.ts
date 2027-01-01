@@ -1,14 +1,15 @@
+import { geometryFor, kinds, type Shape } from '#lib/projects/shapes.ts';
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { anglesAtFocalLength, hasUsableLens } from '#lib/cameras/optics.ts';
 import {
 	isDraftId, validateProjectDesign,
-	type ProjectCamera, type ProjectCameraModel, type ProjectDesign, type ProjectDesignSnapshot, type ProjectDesignSaveResult, type ProjectFolder
+	type AssignedProjectDesignIds, type ProjectCamera, type ProjectCameraModel, type ProjectDesign, type ProjectDesignSnapshot, type ProjectDesignSaveResult, type ProjectFolder
 } from '#lib/projects/project-design.ts';
 import { withTransaction } from './db.ts';
 import { isProjectId } from './projects.ts';
 
-type DesignRows = Omit<ProjectDesignSnapshot, 'revision'>;
+type DesignRows = Omit<ProjectDesignSnapshot, 'revision'> & { settings: string; thresholds: ProjectDesign['thresholds'] };
 async function lockProject(client: PoolClient, ownerId: string, projectId: string, exclusive = false) {
 	const { rowCount } = await client.query(
 		`SELECT id FROM projects WHERE id = $1 AND owner_id = $2 FOR ${exclusive ? 'UPDATE' : 'SHARE'}`,
@@ -19,21 +20,33 @@ async function lockProject(client: PoolClient, ownerId: string, projectId: strin
 
 async function readDesignRows(client: PoolClient, projectId: string): Promise<DesignRows> {
 	const { rows: folders } = await client.query<ProjectFolder>(`
-		SELECT id::text, name, parent_id::text AS "parentId"
+		SELECT id::text, name, style, parent_id::text AS "parentId"
 		FROM project_folders WHERE project_id = $1 ORDER BY id
 	`, [projectId]);
 	const { rows: cameras } = await client.query<ProjectCamera>(`
-		SELECT pe.id::text, pe.name, pe.folder_id::text AS "folderId", 'camera' AS type,
-		       ARRAY[ST_X(pe.geometry), ST_Y(pe.geometry)] AS position,
+		SELECT pc.id::text, pc.name, pc.style, pc.folder_id::text AS "folderId", 'camera' AS type,
+		       ARRAY[ST_X(pc.geometry), ST_Y(pc.geometry)] AS position,
 		       pc.camera_model_id::text AS "cameraModelId", pc.focal_length_mm::float8 AS "focalLength",
 		       pc.mount_height_m::float8 AS "mountHeight", pc.bearing_deg::float8 AS bearing,
-		       pc.aim_mode AS "aimMode", pc.target_distance_m::float8 AS "targetDistance",
-		       pc.target_height_m::float8 AS "targetHeight", pc.tilt_down_deg::float8 AS "tiltDown",
-		       ARRAY[pc.dori_identify_ppm, pc.dori_recognize_ppm, pc.dori_observe_ppm, pc.dori_detect_ppm]::float8[] AS "doriThresholds"
-		FROM project_elements pe JOIN project_cameras pc ON pc.element_id = pe.id
-		WHERE pe.project_id = $1 AND pe.element_type = 'camera' ORDER BY pe.id
+		       'target' AS "aimMode", pc.target_distance_m::float8 AS "targetDistance",
+		       pc.target_height_m::float8 AS "targetHeight", NULL AS "tiltDown",
+		       ARRAY[p.dori_identify_ppm, p.dori_recognize_ppm, p.dori_observe_ppm, p.dori_detect_ppm]::float8[] AS "doriThresholds"
+		FROM project_cameras pc JOIN projects p ON p.id=pc.project_id
+		WHERE pc.project_id=$1 ORDER BY pc.id
 	`, [projectId]);
-	return { folders, cameras };
+	const { rows: [project] } = await client.query('SELECT row_to_json(p)::text AS settings, ARRAY[dori_identify_ppm,dori_recognize_ppm,dori_observe_ppm,dori_detect_ppm]::float8[] AS thresholds FROM projects p WHERE id=$1',[projectId]);
+	const shapes: Shape[] = [];
+	for (const type of kinds) {
+		const {rows} = await client.query(`SELECT id::text, name, style, folder_id::text AS "folderId",
+			ST_AsGeoJSON(geometry,17)::json->'coordinates' AS coords ${type==='circle' ? ', radius_m AS radius' : ''}
+			FROM project_${type}s WHERE project_id=$1 ORDER BY id`, [projectId]);
+		for (const {coords, ...row} of rows) {
+			const points = type==='marker' || type==='circle' ? [coords] :
+				type==='rectangle' ? [coords[0][0],coords[0][2]] : type==='polygon' ? coords[0].slice(0,-1) : coords;
+			shapes.push({...row, type, id: type+':'+row.id, points});
+		}
+	}
+	return { folders, cameras, shapes, settings: project.settings, thresholds:project.thresholds };
 }
 
 async function readModels(client: PoolClient, modelIds: string[], includeCatalog: boolean) {
@@ -59,7 +72,7 @@ async function assembleDesign(client: PoolClient, rows: DesignRows): Promise<Pro
 	const usedModelIds = [...new Set(rows.cameras.map(camera => camera.cameraModelId))];
 	const models = await readModels(client, usedModelIds, true);
 	return {
-		...rows,
+		thresholds:rows.thresholds, folders: rows.folders, cameras: rows.cameras, shapes: rows.shapes,
 		revision: revision(rows),
 		models: models.filter(model => usedModelIds.includes(model.id) || hasUsableLens(model))
 	};
@@ -83,13 +96,13 @@ async function storeFolders(client: PoolClient, projectId: string, folders: Proj
 		let id = folder.id;
 		if (isDraftId(id)) {
 			const { rows } = await client.query<{ id: string }>(`
-				INSERT INTO project_folders (project_id, parent_id, name) VALUES ($1, $2, $3) RETURNING id::text
-			`, [projectId, parent, folder.name.trim()]);
+				INSERT INTO project_folders (project_id, parent_id, name, style) VALUES ($1, $2, $3, $4) RETURNING id::text
+			`, [projectId, parent, folder.name.trim(),folder.style ?? null]);
 			id = rows[0].id;
 		} else {
-			await client.query(`UPDATE project_folders SET parent_id = $3, name = $4, updated_at = NOW()
-				WHERE project_id = $1 AND id = $2 AND (parent_id, name) IS DISTINCT FROM ($3::bigint, $4::text)`,
-			[projectId, id, parent, folder.name.trim()]);
+			await client.query(`UPDATE project_folders SET parent_id = $3, name = $4, style = $5
+				WHERE project_id = $1 AND id = $2`,
+			[projectId, id, parent, folder.name.trim(),folder.style ?? null]);
 		}
 		assigned.set(folder.id, id);
 		return id;
@@ -98,63 +111,28 @@ async function storeFolders(client: PoolClient, projectId: string, folders: Proj
 	return assigned;
 }
 
-async function storeCamera(client: PoolClient, projectId: string, camera: ProjectCamera, folderId: string | null) {
-	let id = camera.id;
-	const [longitude, latitude] = camera.position;
-	if (isDraftId(id)) {
-		const { rows } = await client.query<{ id: string }>(`
-			INSERT INTO project_elements (project_id, folder_id, element_type, name, geometry)
-			VALUES ($1, $2, 'camera', $3, ST_SetSRID(ST_MakePoint($4, $5), 4326)) RETURNING id::text
-		`, [projectId, folderId, camera.name.trim(), longitude, latitude]);
-		id = rows[0].id;
-	} else {
-		await client.query(`UPDATE project_elements
-			SET folder_id = $3, name = $4, geometry = ST_SetSRID(ST_MakePoint($5, $6), 4326), updated_at = NOW()
-			WHERE project_id = $1 AND id = $2 AND element_type = 'camera'
-			  AND (folder_id, name, ST_X(geometry), ST_Y(geometry)) IS DISTINCT FROM ($3::bigint, $4::text, $5::float8, $6::float8)`,
-		[projectId, id, folderId, camera.name.trim(), longitude, latitude]);
-	}
-	await client.query(`INSERT INTO project_cameras (
-		element_id, camera_model_id, focal_length_mm, mount_height_m, bearing_deg, aim_mode,
-		target_distance_m, target_height_m, tilt_down_deg, dori_identify_ppm, dori_recognize_ppm, dori_observe_ppm, dori_detect_ppm)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-		ON CONFLICT (element_id) DO UPDATE SET camera_model_id = EXCLUDED.camera_model_id,
-			focal_length_mm = EXCLUDED.focal_length_mm, mount_height_m = EXCLUDED.mount_height_m,
-			bearing_deg = EXCLUDED.bearing_deg, aim_mode = EXCLUDED.aim_mode,
-			target_distance_m = EXCLUDED.target_distance_m, target_height_m = EXCLUDED.target_height_m,
-			tilt_down_deg = EXCLUDED.tilt_down_deg, dori_identify_ppm = EXCLUDED.dori_identify_ppm,
-			dori_recognize_ppm = EXCLUDED.dori_recognize_ppm, dori_observe_ppm = EXCLUDED.dori_observe_ppm,
-			dori_detect_ppm = EXCLUDED.dori_detect_ppm, updated_at = NOW()
-		WHERE (project_cameras.camera_model_id, project_cameras.focal_length_mm, project_cameras.mount_height_m,
-			project_cameras.bearing_deg, project_cameras.aim_mode, project_cameras.target_distance_m,
-			project_cameras.target_height_m, project_cameras.tilt_down_deg, project_cameras.dori_identify_ppm,
-			project_cameras.dori_recognize_ppm, project_cameras.dori_observe_ppm, project_cameras.dori_detect_ppm)
-		IS DISTINCT FROM (EXCLUDED.camera_model_id, EXCLUDED.focal_length_mm, EXCLUDED.mount_height_m,
-			EXCLUDED.bearing_deg, EXCLUDED.aim_mode, EXCLUDED.target_distance_m, EXCLUDED.target_height_m,
-			EXCLUDED.tilt_down_deg, EXCLUDED.dori_identify_ppm, EXCLUDED.dori_recognize_ppm,
-			EXCLUDED.dori_observe_ppm, EXCLUDED.dori_detect_ppm)`,
-	[id, camera.cameraModelId, camera.focalLength, camera.mountHeight, camera.bearing, camera.aimMode,
-		camera.targetDistance, camera.targetHeight, camera.tiltDown, ...camera.doriThresholds]);
-	return id;
-}
-
-async function removeFolders(client: PoolClient, projectId: string, previous: ProjectFolder[], retained: Map<string, string>) {
-	const previousById = new Map(previous.map(folder => [folder.id, folder]));
-	const removed = previous.filter(folder => !retained.has(folder.id));
-	for (const folder of removed) {
-		let destination = folder.parentId;
-		const visited = new Set([folder.id]);
-		while (destination !== null && !retained.has(destination)) {
-			if (visited.has(destination)) { destination = null; break; }
-			visited.add(destination);
-			destination = previousById.get(destination)?.parentId ?? null;
-		}
-		// Preserve other element types when folder tools are introduced before their editors.
-		await client.query(`UPDATE project_elements SET folder_id = $3, updated_at = NOW()
-			WHERE project_id = $1 AND folder_id = $2`, [projectId, folder.id, destination]);
-	}
-	await client.query('DELETE FROM project_folders WHERE project_id = $1 AND id = ANY($2::bigint[])',
-		[projectId, removed.map(folder => folder.id)]);
+// Only use table and column names selected by server constants. Existing IDs
+// have already been checked against the locked project snapshot.
+async function storeElement(client: PoolClient, projectId: string, item: Shape | ProjectCamera, folderId: string | null) {
+	const type = item.type;
+	const id = type === 'camera' ? item.id : item.id.slice(type.length+1);
+	const geometry = item.type === 'camera' ? {type:'Point',coordinates:item.position} : geometryFor(item);
+	const values: Record<string,unknown> = { folder_id: folderId, name: item.name.trim(),
+		style: item.style ?? null, geometry: JSON.stringify(geometry) };
+	if (item.type === 'camera') Object.assign(values, {
+		camera_model_id:item.cameraModelId, focal_length_mm:item.focalLength, mount_height_m:item.mountHeight,
+		bearing_deg:item.bearing, target_distance_m:item.targetDistance, target_height_m:item.targetHeight
+	});
+	if (item.type === 'circle') values.radius_m=item.radius;
+	const columns = Object.keys(values);
+	const bindings = columns.map((column,i) => column==='geometry' ? 'ST_SetSRID(ST_GeomFromGeoJSON($'+(i+2)+'::text),4326)' : '$'+(i+2));
+	const args: unknown[] = [projectId,...Object.values(values)];
+	const table = 'project_'+type+'s';
+	const sql = isDraftId(id)
+		? `INSERT INTO ${table} (project_id,${columns}) VALUES ($1,${bindings})`
+		: `UPDATE ${table} SET (${columns})=(${bindings}) WHERE project_id=$1 AND id=$${args.push(id)}`;
+	const { rows } = await client.query(sql+' RETURNING id::text', args);
+	return type==='camera' ? rows[0].id : type+':'+rows[0].id;
 }
 
 export async function saveProjectDesign(ownerId: string, projectId: string, snapshot: ProjectDesignSnapshot): Promise<ProjectDesignSaveResult> {
@@ -165,6 +143,10 @@ export async function saveProjectDesign(ownerId: string, projectId: string, snap
 		if (!await lockProject(client, ownerId, projectId, true)) return { status: 'not-found' };
 		const previous = await readDesignRows(client, projectId);
 		if (snapshot.revision !== revision(previous)) return { status: 'conflict' };
+		const shapeIds = new Set(previous.shapes.map(shape => shape.id));
+		if (snapshot.shapes.some(shape => !shapeIds.has(shape.id) && !isDraftId(shape.id.slice(shape.type.length+1)))) {
+			return {status:'invalid', message:'Element does not belong to this project.'};
+		}
 		const previousFolders = new Set(previous.folders.map(folder => folder.id));
 		const previousCameras = new Map(previous.cameras.map(camera => [camera.id, camera]));
 		if (snapshot.folders.some(folder => !isDraftId(folder.id) && !previousFolders.has(folder.id)) ||
@@ -181,18 +163,24 @@ export async function saveProjectDesign(ownerId: string, projectId: string, snap
 			}
 		}
 		const folderIds = await storeFolders(client, projectId, snapshot.folders);
-		const cameraIds = new Map<string, string>();
-		for (const camera of snapshot.cameras) {
-			const folderId = camera.folderId === null ? null : folderIds.get(camera.folderId)!;
-			cameraIds.set(camera.id, await storeCamera(client, projectId, camera, folderId));
+		const assignedIds: AssignedProjectDesignIds = {
+			folders:Object.fromEntries([...folderIds].filter(([id]) => isDraftId(id))), cameras:{}, shapes:{}
+		};
+		const retained = new Set<string>();
+		for (const item of [...snapshot.cameras,...snapshot.shapes]) {
+			const folder = item.folderId === null ? null : folderIds.get(item.folderId)!;
+			const id = await storeElement(client,projectId,item,folder);
+			retained.add(item.id);
+			if (id !== item.id) (item.type==='camera' ? assignedIds.cameras : assignedIds.shapes!)[item.id]=id;
 		}
-		await client.query(`DELETE FROM project_elements WHERE project_id = $1 AND element_type = 'camera' AND id = ANY($2::bigint[])`,
-			[projectId, previous.cameras.filter(camera => !cameraIds.has(camera.id)).map(camera => camera.id)]);
-		await removeFolders(client, projectId, previous.folders, folderIds);
+		for (const type of ['camera', ...kinds]) {
+			const removed = [...previous.cameras,...previous.shapes].filter(item => item.type===type && !retained.has(item.id));
+			if (removed.length) await client.query(`DELETE FROM project_${type}s WHERE project_id=$1 AND id=ANY($2::bigint[])`,
+				[projectId,removed.map(item => item.id.split(':').at(-1))]);
+		}
+		await client.query('DELETE FROM project_folders WHERE project_id=$1 AND id=ANY($2::bigint[])',
+			[projectId, previous.folders.filter(folder => !folderIds.has(folder.id)).map(folder => folder.id)]);
 		const design = await assembleDesign(client, await readDesignRows(client, projectId));
-		return { status: 'saved', design, assignedIds: {
-			folders: Object.fromEntries([...folderIds].filter(([id]) => isDraftId(id))),
-			cameras: Object.fromEntries([...cameraIds].filter(([id]) => isDraftId(id)))
-		} };
+		return { status:'saved', design, assignedIds };
 	});
 }

@@ -12,13 +12,19 @@
 	import ProjectCameraMap from './ProjectCameraMap.svelte';
 	import { calculateCameraCoverage } from './camera-coverage.ts';
 	import { calculateCameraDori } from './camera-dori.ts';
-	import { PROJECT_MAP_ZOOM, type Project } from './project.ts';
-	import { convertCameraToTarget, createCameraDraft, createFolderDraft, isPlaceableCameraModel, moveCameraToFolder, remapProjectDesignSelection,
+	import ElementStyle from './ElementStyle.svelte';
+	import { kinds, distance, type Kind, type Shape } from './shapes.ts';
+	import { type Project } from './project.ts';
+	import { createCameraDraft, createFolderDraft, isPlaceableCameraModel, moveCameraToFolder, remapProjectDesignSelection,
 		removeProjectFolder, replaceCameraModel, validateProjectDesign, type AssignedProjectDesignIds, type Coordinates,
 		type ProjectCamera, type ProjectCameraModel, type ProjectDesign, type ProjectDesignSnapshot, type ProjectDesignSaveResult,
-		type DoriThresholds, type ProjectDesignLoadResult, type ProjectDesignRequestError, type ProjectFolder } from './project-design.ts';
+		type ProjectDesignLoadResult, type ProjectDesignRequestError, type ProjectFolder } from './project-design.ts';
 
 	let { project, style, design }: { project: Project; style: string | undefined; design: ProjectDesign } = $props();
+	let blank = $state(false);
+	const blankStyle: import('maplibre-gl').StyleSpecification = {
+		version:8, sources:{}, layers:[{id:'paper',type:'background',paint:{'background-color':'#e2e8f0'}}]
+	};
 	let mapStatus = $state<'loading' | 'ready' | 'error'>('loading');
 	let viewportWidth = $state(640);
 	let elementsOpen = $state(true);
@@ -26,11 +32,45 @@
 	let activePanel = $state<Panel>('elements');
 	let selectedId = $state<string | null>(null);
 	let savedDesign = $state.raw<ProjectDesign>(untrack(() => design));
-	let cameras = $state.raw<ProjectCamera[]>(untrack(() => targetCameras(savedDesign)));
+	let cameras = $state.raw<ProjectCamera[]>(untrack(() => savedDesign.cameras));
 	let folders = $state.raw<ProjectFolder[]>(untrack(() => savedDesign.folders));
+	let shapes = $state.raw<Shape[]>(untrack(() => savedDesign.shapes));
+	let drawing = $state<Kind|null>(null);
+	let drawOpen = $state(false);
+	let draft = $state.raw<Coordinates[]>([]);
+	const selectedShape = $derived(shapes.find(item=>item.id===selectedId));
+	const items = $derived([...cameras,...shapes]);
+
+	function updateShape(item:Shape) {
+		shapes = shapes.map(shape=>shape.id===item.id ? item : shape);
+	}
+
+	function finishDrawing() {
+		if (!drawing) return;
+		const shape:Shape = {
+			id:drawing+':new:'+crypto.randomUUID(), type:drawing, folderId:destination,
+			name:drawing[0].toUpperCase()+drawing.slice(1)+' '+(shapes.filter(s=>s.type===drawing).length+1),
+			points:drawing==='circle' ? [draft[0]] : draft,
+			...(drawing==='circle' ? {radius:distance(draft[0],draft[1])} : {})
+		};
+		shapes=[...shapes,shape];
+		cancelPlacement();
+		selectElement(shape.id);
+	}
+
+	function place(position:Coordinates) {
+		if (!drawing) return placeCamera(position);
+		const last=draft.at(-1);
+		if (last && last[0]===position[0] && last[1]===position[1]) return;
+		if (drawing==='rectangle' && last && (last[0]===position[0] || last[1]===position[1])) return;
+		if (drawing==='polygon' && draft.length>=3 && draft[0][0]===position[0] && draft[0][1]===position[1]) return finishDrawing();
+		draft=[...draft,position];
+		if (drawing==='marker' || (drawing!=='path' && drawing!=='polygon' && draft.length===2)) finishDrawing();
+	}
+
 	let inventoryView = $state<InventoryView>('types');
 	let destination = $state<string | null>(null);
-	let stage: ReturnType<typeof ProjectCameraMap>;
+	let stage = $state.raw<ReturnType<typeof ProjectCameraMap>>();
 	let pickerPurpose = $state<{ kind: 'placement' } | { kind: 'change'; cameraId: string } | null>(null);
 	let placingModelId = $state<string | null>(null);
 	let placementError = $state('');
@@ -54,16 +94,9 @@
 		calculateCameraDori(camera, modelsById.get(camera.cameraModelId), coverages.get(camera.id))])));
 	const placeableModels = $derived(savedDesign.models.filter(isPlaceableCameraModel));
 	const placingModel = $derived(placeableModels.find(model => model.id === placingModelId));
-	const activeTool = $derived<MapTool>(pickerPurpose?.kind === 'placement' || placingModel ? 'camera' : 'select');
+	const activeTool = $derived<MapTool>(drawOpen ? 'draw' : pickerPurpose?.kind === 'placement' || placingModel ? 'camera' : 'select');
 	const destinationName = $derived(folderOptions(folders).find(folder => folder.id === destination)?.path);
-	const dirty = $derived(JSON.stringify(cameras) !== JSON.stringify(savedDesign.cameras) || JSON.stringify(folders) !== JSON.stringify(savedDesign.folders));
-	const convertedLegacyAiming = $derived(savedDesign.cameras.some(camera => camera.aimMode === 'tilt'));
-
-	function targetCameras(source: ProjectDesign) {
-		const models = new Map(source.models.map(model => [model.id, model]));
-		return source.cameras.map(camera => convertCameraToTarget(camera, models.get(camera.cameraModelId)));
-	}
-
+	const dirty = $derived(JSON.stringify(shapes)!==JSON.stringify(savedDesign.shapes) || JSON.stringify(cameras) !== JSON.stringify(savedDesign.cameras) || JSON.stringify(folders) !== JSON.stringify(savedDesign.folders));
 	function hasInvalidEdits() {
 		return document.querySelector('#map-panel-properties [aria-invalid="true"]') !== null;
 	}
@@ -80,9 +113,11 @@
 	function applySavedDesign(next: ProjectDesign, assignedIds: AssignedProjectDesignIds) {
 		const selection = remapProjectDesignSelection(next, assignedIds, selectedId, destination, hiddenCoverageIds);
 		savedDesign = next;
-		cameras = targetCameras(next);
+		cameras = next.cameras;
 		folders = next.folders;
-		selectedId = selection.selectedId;
+		shapes = next.shapes;
+		const shapeId = selectedId && (assignedIds.shapes?.[selectedId] ?? selectedId);
+		selectedId = shapes.some(item=>item.id===shapeId) ? shapeId : selection.selectedId;
 		destination = selection.destination;
 		hiddenCoverageIds = selection.hiddenCoverageIds;
 	}
@@ -93,7 +128,7 @@
 			saveError = 'Correct the invalid camera settings before saving.';
 			return;
 		}
-		const snapshot: ProjectDesignSnapshot = { folders, cameras, revision: savedDesign.revision };
+		const snapshot: ProjectDesignSnapshot = { folders, cameras, shapes, revision: savedDesign.revision };
 		const validation = validateProjectDesign(snapshot);
 		if (validation) { saveError = validation; return; }
 		saving = true;
@@ -165,7 +200,7 @@
 		else openPanel(panel);
 	}
 
-	function selectCamera(id: string) {
+	function selectElement(id: string) {
 		selectedId = id;
 		openPanel('properties');
 	}
@@ -175,12 +210,23 @@
 	}
 
 	function cancelPlacement() {
+		drawing=null;
+		draft=[];
+		drawOpen=false;
 		pickerPurpose = null;
 		placingModelId = null;
 		placementError = '';
 	}
 
 	function chooseTool(tool: MapTool) {
+		if (tool === 'draw') {
+			const open=!drawOpen;
+			cancelPlacement();
+			drawOpen=open;
+			if (open && narrow) { propertiesOpen=false; elementsOpen=false; }
+			return;
+		}
+		if (drawOpen) cancelPlacement();
 		if (tool === 'camera' && mapStatus === 'ready') {
 			if (placingModel) cancelPlacement();
 			else pickerPurpose = { kind: 'placement' };
@@ -213,17 +259,13 @@
 			placementError = 'Choose a camera location within the supported map area.';
 			return;
 		}
-		cameras = [...cameras, camera];
+		cameras = [...cameras, {...camera,doriThresholds:savedDesign.thresholds}];
 		cancelPlacement();
-		selectCamera(camera.id);
+		selectElement(camera.id);
 	}
 
 	function updateCamera(updated: ProjectCamera) {
 		cameras = cameras.map(camera => camera.id === updated.id ? updated : camera);
-	}
-
-	function applyDoriToAll(thresholds: DoriThresholds) {
-		cameras = cameras.map(camera => ({ ...camera, doriThresholds: [...thresholds] }));
 	}
 
 	function createFolder(name: string, parentId?: string) {
@@ -236,27 +278,32 @@
 		if (!updated) return;
 		folders = updated.folders;
 		cameras = updated.cameras;
-		if (destination === folder.id) destination = updated.parentId;
+		shapes = shapes.filter(s=>!s.folderId || !updated.ids.has(s.folderId));
+		if (![...updated.cameras,...shapes].some(i=>i.id===selectedId)) clearSelection();
+		if (destination && updated.ids.has(destination)) destination = updated.parentId;
 	}
 
-	function moveCamera(item: ProjectCamera, folderId?: string) {
+	function moveElement(item: ProjectCamera|Shape, folderId?: string) {
+		if (item.type!=='camera') return updateShape({...item,folderId:folderId ?? null});
 		const camera = cameras.find(candidate => candidate.id === item.id);
 		if (!camera) return;
 		const updated = moveCameraToFolder(camera, folderId ?? null, folders);
 		if (updated && updated !== camera) updateCamera(updated);
 	}
 
-	function deleteCamera(item: ProjectCamera) {
+	function deleteElement(item: ProjectCamera|Shape) {
+		shapes = shapes.filter(shape=>shape.id!==item.id);
 		cameras = cameras.filter(camera => camera.id !== item.id);
 		if (selectedId === item.id) clearSelection();
 		setCoverageVisibility(item.id, true);
 	}
 
-	function zoomToCamera(item: ProjectCamera) {
+	function zoomToElement(item: ProjectCamera|Shape) {
+		if (item.type!=='camera') {selectedId=item.id; stage?.zoomTo(item.points[0]); return;}
 		const camera = cameras.find(candidate => candidate.id === item.id);
 		if (!camera || mapStatus !== 'ready') return;
 		selectedId = camera.id;
-		stage.zoomTo(camera.position);
+		stage?.zoomTo(camera.position);
 	}
 
 	function setCoverageVisibility(cameraId: string, visible: boolean) {
@@ -273,7 +320,7 @@
 
 	function handleKey(event: KeyboardEvent) {
 		if (busy || event.key !== 'Escape' || event.defaultPrevented || pickerPurpose || document.querySelector('dialog[open], [popover]:popover-open')) return;
-		if (placingModel) {
+		if (placingModel || drawOpen) {
 			event.preventDefault();
 			cancelPlacement();
 		} else if (selectedId !== null) {
@@ -310,9 +357,6 @@
 				{/if}
 			{/snippet}
 		</ProjectToolbar>
-		{#if convertedLegacyAiming}
-			<p role="status" class="shrink-0 border-b border-ui-border-default px-3 py-2 text-xs text-ui-text-secondary">Existing direct-tilt cameras have been converted to target aiming. Review their target distances and heights before saving.</p>
-		{/if}
 		{#if saveError}
 			<div role="alert" class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ui-border-default bg-ui-error-bg px-3 py-2 text-sm text-ui-error">
 				<p class="min-w-0 flex-1">{saveError}</p>
@@ -323,44 +367,90 @@
 			</div>
 		{/if}
 		<div class="flex min-h-0 flex-1 flex-col" inert={busy} aria-busy={busy}>
-		<ProjectCameraMap bind:this={stage} {style} center={[project.longitude, project.latitude]} zoom={PROJECT_MAP_ZOOM}
-			{cameras} {selectedId} placing={!!placingModel} {coverages} {doriCoverages} {showFov} {showDori} {hiddenCoverageIds} onPlace={placeCamera}
-			onSelect={(id) => id === null ? clearSelection() : selectCamera(id)}
+		{#key blank}
+		<ProjectCameraMap bind:this={stage} style={blank ? blankStyle : style} center={[project.longitude, project.latitude]} zoom={project.zoom} {shapes} {draft}
+			{cameras} {selectedId} placing={!!placingModel || !!drawing} {coverages} {doriCoverages} {showFov} {showDori} {hiddenCoverageIds} onPlace={place}
+			onSelect={(id) => id === null ? clearSelection() : selectElement(id)}
 			onReady={() => mapStatus = 'ready'} onError={mapUnavailable}>
-			{#if !style || mapStatus !== 'ready'}
+			{#if blank && mapStatus === 'ready'}
+				<p class="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded bg-ui-bg-elevated p-2 text-xs">Blank canvas · No basemap</p>
+			{:else if !style || mapStatus !== 'ready'}
 				<p role="status" class="pointer-events-none absolute top-3 left-1/2 z-10 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-lg border border-ui-border-default bg-ui-bg-elevated px-3 py-2 text-sm">
 					{#if !style}The configured map style is unavailable.
-					{:else if mapStatus === 'error'}The map could not load. Reload the page to try again.
+					{:else if mapStatus === 'error'}The map could not load.
 					{:else}Loading map…{/if}
+					{#if !blank}
+						<button class="pointer-events-auto ml-2 underline" onclick={()=>{mapStatus='loading';blank=true;}}>Use blank canvas</button>
+					{/if}
 				</p>
 			{/if}
 			{#if showElements}
 				<FloatingPanel panel="elements" title="Project elements" onClose={() => closePanel('elements')}>
-					<ElementsPanel items={cameras} {folders} view={inventoryView} {destination} {selectedId}
-						availableTypes={['camera']} folderNameMaxLength={100} canZoom={mapStatus === 'ready'}
+					<ElementsPanel {items} cascade onFolderColor={(id,color)=>folders=folders.map(f=>f.id===id ? {...f,style:{...f.style,color}} : f)} {folders} view={inventoryView} {destination} {selectedId}
+						availableTypes={['camera',...kinds]} folderNameMaxLength={100} canZoom={mapStatus === 'ready'}
 						onView={(view) => inventoryView = view} onDestination={(id) => destination = id ?? null}
-						onSelect={selectCamera} onProperties={selectCamera} onZoom={zoomToCamera}
-						onMove={moveCamera} onDelete={deleteCamera} onCreateFolder={createFolder} onRemoveFolder={removeFolder} />
+						onSelect={selectElement} onProperties={selectElement} onZoom={zoomToElement}
+						onMove={moveElement} onDelete={deleteElement} onCreateFolder={createFolder} onRemoveFolder={removeFolder} />
 				</FloatingPanel>
 			{/if}
 			{#if showProperties}
 				<FloatingPanel panel="properties" title="Properties" onClose={() => closePanel('properties')}>
 					{#if selected}
 						{#key `${selected.id}:${savedDesign.revision}`}
-							<CameraPropertiesPanel camera={selected} model={selectedModel} onUpdate={updateCamera} onApplyDoriToAll={applyDoriToAll}
+							<ElementStyle style={selected.style} icon="dot" change={style=>selected && updateCamera({...selected,style})} />
+							<CameraPropertiesPanel camera={selected} model={selectedModel} onUpdate={updateCamera}
 								coverage={coverages.get(selected.id)} dori={doriCoverages.get(selected.id)} coverageVisible={!hiddenCoverageIds.has(selected.id)}
 								onCoverageVisibility={(visible) => { if (selectedId !== null) setCoverageVisibility(selectedId, visible); }}
 								onChangeModel={() => { if (selectedId !== null) changeModel(selectedId); }} />
 						{/key}
+					{:else if selectedShape}
+						{@const shape=selectedShape}
+						<div class="grid gap-3 text-sm">
+							<label>Name<input class="w-full rounded border p-2" maxlength="100" required value={shape.name} oninput={e=>updateShape({...shape,name:e.currentTarget.value})}/></label>
+							<ElementStyle style={shape.style} icon={shape.type==='marker'?'pin':undefined} change={style=>updateShape({...shape,style})}/>
+							{#if shape.type==='circle'}
+								<label>Radius (m)<input class="w-full rounded border p-2" type="number" min="0.001" step="any" value={shape.radius} oninput={e=>updateShape({...shape,radius:e.currentTarget.valueAsNumber})}/></label>
+							{/if}
+							{#each shape.points as point,i}
+								<fieldset class="grid grid-cols-2 gap-1">
+									<legend>Point {i+1}</legend>
+									{#each ['Longitude','Latitude'] as axis,j}
+										<label class="text-xs">{axis}<input type="number" step="any" class="w-full rounded border p-1" value={point[j]} onchange={e=>{
+											const points=shape.points.slice();
+											points[i]=[...point]; points[i][j]=e.currentTarget.valueAsNumber;
+											if(Number.isFinite(points[i][j])) updateShape({...shape,points});
+										}} /></label>
+									{/each}
+								</fieldset>
+							{/each}
+						</div>
 					{:else}
 						<p class="text-sm text-ui-text-secondary">Select an element to view its properties.</p>
 					{/if}
 				</FloatingPanel>
 			{/if}
 			<MapToolbar elementsOpen={showElements} propertiesOpen={showProperties} mapReady={mapStatus === 'ready'}
-				active={activeTool} availableTools={['select', 'camera']}
+				active={activeTool} {drawOpen} availableTools={['select', 'camera','draw']}
 				onToggle={togglePanel} onTool={chooseTool}>
-				{#if placingModel}
+				{#if drawOpen}
+					<div id="map-draw-modes" class="pointer-events-auto absolute bottom-full left-1/2 mb-2 grid w-60 -translate-x-1/2 gap-2 rounded-lg border border-ui-border-default bg-ui-bg-elevated p-3 text-sm shadow-lg">
+						{#if drawing}
+							<p role="status">Draw {drawing} · {draft.length} points</p>
+							<p class="text-xs">{drawing==='circle'?'Choose the center and a point on the edge.':drawing==='rectangle'?'Choose opposite corners.':drawing==='marker'?'Choose a location.':drawing==='line'?'Choose two endpoints.':'Choose at least three points, then finish.'}</p>
+							<div class="flex justify-between">
+								<button onclick={()=>draft=draft.slice(0,-1)} disabled={!draft.length}>Undo</button>
+								{#if drawing==='path'||drawing==='polygon'}<button class="font-bold disabled:opacity-40" disabled={draft.length<3} onclick={finishDrawing}>Finish</button>{/if}
+								<button onclick={cancelPlacement}>Cancel</button>
+							</div>
+						{:else}
+							<div class="grid grid-cols-2 gap-2">
+								{#each kinds as kind}
+									<button class="rounded border border-ui-border-default p-2 capitalize hover:bg-ui-interactive-hover" onclick={()=>drawing=kind}>{kind}</button>
+								{/each}
+							</div>
+						{/if}
+					</div>
+				{:else if placingModel}
 					<div class="pointer-events-auto absolute bottom-full left-1/2 mb-2 grid w-60 -translate-x-1/2 gap-1.5 rounded-lg border border-ui-border-default bg-ui-bg-elevated p-2.5 text-xs shadow-lg">
 						<p class="font-bold">Place camera</p>
 						<p class="truncate font-semibold" title={placingModel.label}>{placingModel.label}</p>
@@ -372,6 +462,7 @@
 				{/if}
 			</MapToolbar>
 		</ProjectCameraMap>
+		{/key}
 		</div>
 	</div>
 </main>

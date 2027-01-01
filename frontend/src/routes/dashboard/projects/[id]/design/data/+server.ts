@@ -41,6 +41,9 @@ export const POST: RequestHandler = async ({ locals, params, request, url, setHe
 		const status = result.status === 'saved' ? 200 : result.status === 'conflict' ? 409 : result.status === 'not-found' ? 404 : 400;
 		return json(result, { status });
 	} catch (cause) {
+		if (cause && typeof cause === 'object' && 'code' in cause && cause.code === '23514') {
+			return failure(400, 'Check geometry and camera settings. Polygons must enclose an area without crossing themselves.');
+		}
 		console.error('Unable to save project design', cause);
 		return failure(503, 'The project could not be saved. Your edits are still open. Please try again.');
 	}

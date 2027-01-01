@@ -1,3 +1,4 @@
+import { kinds, type Shape } from './shapes.ts';
 import type { FovCamera } from '../camera-fov/sample-lens.ts';
 import { doriLevels, validThresholds } from '../camera-fov/dori.ts';
 import { isCameraModelId } from '../cameras/fields.ts';
@@ -5,8 +6,9 @@ import { anglesAtFocalLength, hasUsableLens } from '../cameras/optics.ts';
 import { MAX_MAP_LATITUDE } from './project.ts';
 
 export type Coordinates = [longitude: number, latitude: number];
-export type ProjectFolder = { id: string; name: string; parentId: string | null };
-export type ProjectElement = { id: string; name: string; folderId: string | null };
+export type Appearance = { color?: string; icon?: string } | null;
+export type ProjectFolder = { style?: Appearance; id: string; name: string; parentId: string | null };
+export type ProjectElement = { style?: Appearance; id: string; name: string; folderId: string | null };
 export type DoriThresholds = [identify: number, recognize: number, observe: number, detect: number];
 export const DEFAULT_DORI_THRESHOLDS: Readonly<DoriThresholds> = [
 	doriLevels[0].pixelsPerMetre, doriLevels[1].pixelsPerMetre, doriLevels[2].pixelsPerMetre, doriLevels[3].pixelsPerMetre
@@ -28,10 +30,10 @@ export type ProjectCamera = ProjectElement & {
 );
 
 export type ProjectCameraModel = FovCamera & { active: boolean };
-export type ProjectDesignSnapshot = { folders: ProjectFolder[]; cameras: ProjectCamera[]; revision: string };
-export type ProjectDesign = ProjectDesignSnapshot & { models: ProjectCameraModel[] };
+export type ProjectDesignSnapshot = { shapes: Shape[]; folders: ProjectFolder[]; cameras: ProjectCamera[]; revision: string };
+export type ProjectDesign = ProjectDesignSnapshot & { thresholds: DoriThresholds; models: ProjectCameraModel[] };
 
-export type AssignedProjectDesignIds = { folders: Record<string, string>; cameras: Record<string, string> };
+export type AssignedProjectDesignIds = { shapes?: Record<string,string>; folders: Record<string, string>; cameras: Record<string, string> };
 export type ProjectDesignSaveResult =
 	| { status: 'saved'; design: ProjectDesign; assignedIds: AssignedProjectDesignIds }
 	| { status: 'not-found' | 'conflict' }
@@ -189,11 +191,35 @@ export function moveCameraToFolder(camera: ProjectCamera, folderId: string | nul
 export function removeProjectFolder(folders: ProjectFolder[], cameras: ProjectCamera[], folderId: string) {
 	const removed = folders.find(folder => folder.id === folderId);
 	if (!removed) return null;
+	const ids = new Set([folderId]);
+	for (const id of ids) for (const folder of folders) if (folder.parentId === id) ids.add(folder.id);
 	return {
-		parentId: removed.parentId,
-		folders: folders.filter(folder => folder.id !== folderId).map(folder => folder.parentId === folderId ? { ...folder, parentId: removed.parentId } : folder),
-		cameras: cameras.map(camera => camera.folderId === folderId ? { ...camera, folderId: removed.parentId } : camera)
+		ids, parentId: removed.parentId,
+		folders: folders.filter(folder => !ids.has(folder.id)),
+		cameras: cameras.filter(camera => !camera.folderId || !ids.has(camera.folderId))
 	};
+}
+
+function validStyle(style: unknown) {
+	return style == null || (isRecord(style) && !Array.isArray(style) &&
+		(style.color === undefined || (typeof style.color === 'string' && /^#[a-f0-9]{6}$/i.test(style.color))) &&
+		(style.icon === undefined || ['pin','dot','square'].includes(String(style.icon)) && typeof style.icon === 'string'));
+}
+
+function validShape(item: unknown): item is Shape {
+	if (!isRecord(item) || typeof item.id !== 'string' || !kinds.some(k => k === item.type) ||
+		!item.id.startsWith(item.type + ':') || !isDesignId(item.id.slice(item.id.indexOf(':')+1)) ||
+		!validName(item.name) || !validStyle(item.style) || (item.folderId !== null && !isDesignId(item.folderId))) return false;
+	const points = item.points;
+	if (!Array.isArray(points) || !points.every(validPosition) ||
+		points.some(([x,y],i) => i && x===points[i-1][0] && y===points[i-1][1])) return false;
+	switch (item.type) {
+		case 'marker': return points.length === 1;
+		case 'circle': return points.length === 1 && typeof item.radius === 'number' && Number.isFinite(item.radius) && item.radius>0;
+		case 'rectangle': return points.length === 2 && points[0][0]!==points[1][0] && points[0][1]!==points[1][1];
+		case 'line': return points.length === 2;
+		default: return points.length >= 3 && (item.type !== 'polygon' || JSON.stringify(points[0]) !== JSON.stringify(points.at(-1)));
+	}
 }
 
 function validFolder(value: unknown): value is ProjectFolder {
@@ -208,15 +234,18 @@ function validCamera(value: unknown): value is ProjectCamera {
 		!validCameraNumber('focalLength', value.focalLength) || !validCameraNumber('mountHeight', value.mountHeight) ||
 		!validCameraNumber('bearing', value.bearing) || !validCameraNumber('targetDistance', value.targetDistance) ||
 		!validProjectDoriThresholds(value.doriThresholds)) return false;
-	return (value.aimMode === 'target' && validCameraNumber('targetHeight', value.targetHeight) && value.tiltDown === null) ||
-		(value.aimMode === 'tilt' && value.targetHeight === null && validCameraNumber('tiltDown', value.tiltDown));
+	return (value.aimMode === 'target' && validCameraNumber('targetHeight', value.targetHeight) && value.tiltDown === null);
 }
 
 export function validateProjectDesign(value: unknown): string | null {
 	if (!isRecord(value) || typeof value.revision !== 'string' || !/^[a-f0-9]{64}$/.test(value.revision) ||
+		!Array.isArray(value.shapes) || !value.shapes.every(validShape) ||
 		!Array.isArray(value.folders) || !value.folders.every(validFolder) ||
 		!Array.isArray(value.cameras) || !value.cameras.every(validCamera)) return 'Invalid project design.';
 	const folders = new Map(value.folders.map(folder => [folder.id, folder]));
+	if (new Set(value.shapes.map(s => s.id)).size !== value.shapes.length ||
+		value.shapes.some(s => s.folderId !== null && !folders.has(s.folderId))) return 'Invalid element or folder.';
+	if ([...value.folders,...value.cameras].some(item => !validStyle(item.style))) return 'Invalid appearance.';
 	if (folders.size !== value.folders.length || new Set(value.cameras.map(camera => camera.id)).size !== value.cameras.length) {
 		return 'Duplicate folder or camera IDs.';
 	}

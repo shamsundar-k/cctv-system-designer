@@ -8,7 +8,7 @@
 	const style = $derived(projectMapStyleUrl(PUBLIC_MAP_STYLE_URL, data.project.mapStyle));
 </script>
 
-<svelte:head><title>Camera layout · {data.project.name} — CCTV Designer</title></svelte:head>
+<svelte:head><title>Project designer · {data.project.name} — CCTV Designer</title></svelte:head>
 
 {#key `${data.project.id}:${style}`}
 	<ProjectDesignWorkspace project={data.project} {style} design={data.design} />

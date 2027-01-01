@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Popup, type ExpressionSpecification, type GeoJSONSource, type Map as MapLibreMap, type MapMouseEvent } from 'maplibre-gl';
+	import { drawingFeatures, type Shape } from './shapes.ts';
+	import { Marker, Popup, type ExpressionSpecification, type GeoJSONSource, type Map as MapLibreMap, type MapMouseEvent } from 'maplibre-gl';
 	import MapWorkspaceStage from '#lib/maps/MapWorkspaceStage.svelte';
 	import { doriLevels } from '#lib/camera-fov/dori.ts';
 	import { cameraCoverageFeatures, cameraDoriFeatures, cameraMapFeatures } from './camera-map.ts';
@@ -8,9 +9,11 @@
 	import type { CameraDoriCoverage } from './camera-dori.ts';
 	import type { Coordinates, ProjectCamera } from './project-design.ts';
 
-	let { style, center, zoom, cameras, selectedId, placing, coverages, doriCoverages, showFov, showDori, hiddenCoverageIds,
+	let { shapes, draft, style, center, zoom, cameras, selectedId, placing, coverages, doriCoverages, showFov, showDori, hiddenCoverageIds,
 		onReady, onError, onPlace, onSelect, children }: {
-		style: string | undefined;
+		shapes: Shape[];
+		draft: Coordinates[];
+		style: string | import('maplibre-gl').StyleSpecification | undefined;
 		center: Coordinates;
 		zoom: number;
 		cameras: ProjectCamera[];
@@ -58,6 +61,29 @@
 		popup?.remove();
 	});
 
+	$effect(() => {
+		if (!map) return;
+		map.getSource<GeoJSONSource>('drawings')?.setData(drawingFeatures(shapes,selectedId,draft));
+		const pins: Marker[] = [];
+		for (const item of [...shapes,...cameras]) {
+			if (item.type !== 'marker' && item.type !== 'camera') continue;
+			const icon = item.style?.icon ?? (item.type==='camera' ? 'dot' : 'pin');
+			if (item.type==='camera' && icon==='dot' && !item.style?.color) continue;
+			const color = item.style?.color ?? '#0284c7';
+			const element = icon==='pin' ? undefined : document.createElement('div');
+			if (element) element.style.cssText = 'width:18px;height:18px;border:2px solid white;background:'+color+';border-radius:'+(icon==='dot'?'50%':'2px');
+			const pin = new Marker({element,color}).setLngLat(item.type==='camera' ? item.position : item.points[0]).addTo(map);
+			const el = pin.getElement();
+			el.title = item.name;
+			el.style.pointerEvents = placing ? 'none' : 'auto';
+			el.style.cursor = 'pointer';
+			el.style.filter = selectedId===item.id ? 'drop-shadow(0 0 5px orange)' : '';
+			el.onclick = event => { event.stopPropagation(); onSelect(item.id); };
+			pins.push(pin);
+		}
+		return () => pins.forEach(pin => pin.remove());
+	});
+
 	function connectMap(instance: MapLibreMap) {
 		const canvas = instance.getCanvas();
 		const tooltip = new Popup({ closeButton: false, closeOnClick: false, offset: 12, className: 'project-camera-tooltip' });
@@ -91,6 +117,13 @@
 					'line-color': ['case', ['boolean', ['get', 'selected'], false], accent, primary],
 					'line-width': ['case', ['boolean', ['get', 'selected'], false], 2, 1.2]
 				} });
+				instance.addSource('drawings',{type:'geojson',data:drawingFeatures(shapes,selectedId,draft)});
+				instance.addLayer({id:'areas',source:'drawings',type:'fill',filter:['==',['geometry-type'],'Polygon'],
+					paint:{'fill-color':['get','color'],'fill-opacity':0.22}});
+				instance.addLayer({id:'outlines',source:'drawings',type:'line',filter:['!=',['geometry-type'],'Point'],
+					paint:{'line-color':['get','color'],'line-width':['case',['boolean',['get','selected'],false],6,3]}});
+				instance.addLayer({id:'vertices',source:'drawings',type:'circle',filter:['all',['==',['geometry-type'],'Point'],['!',['has','id']]],
+					paint:{'circle-color':'#d97706','circle-radius':5,'circle-stroke-color':'white','circle-stroke-width':1}});
 				instance.addSource(sourceId, { type: 'geojson', data: cameraMapFeatures(cameras, selectedId) });
 				instance.addLayer({ id: layerId, type: 'circle', source: sourceId, paint: {
 					'circle-color': ['case', ['boolean', ['get', 'selected'], false], accent, primary],
@@ -131,7 +164,8 @@
 				const { lng, lat } = event.lngLat.wrap();
 				onPlace([lng, lat]);
 			} else {
-				onSelect(cameraAt(event.point)?.id ?? null);
+				const hit = instance.queryRenderedFeatures(event.point,{layers:['outlines','areas']})[0];
+				onSelect(cameraAt(event.point)?.id ?? hit?.properties?.id ?? null);
 			}
 		}
 

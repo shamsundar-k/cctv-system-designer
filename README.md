@@ -22,6 +22,21 @@ files in `migrations/` in numerical order for a fresh database. If restoring
 from a backup, also copy the existing camera model photos directory to
 `frontend/.camera-model-photos` (or the path set by `CAMERA_MODEL_PHOTO_DIR`).
 
+### Project schema upgrade
+
+Migration `016_final_project_schema.sql` replaces the four legacy design tables with
+projects, folders and seven independent PostGIS element tables. It locks and checks
+the project table before making changes and aborts if any designs exist. Back up the
+database first. An existing database containing designs needs a separate data conversion
+before this version can be used. Run the migration once after 015.
+
+Use an approved standard account to open the designer. Administrators manage the
+camera catalog and approve accounts. Set opening zoom on creation and edit DORI
+thresholds in Project settings. Use Draw to place shapes. For paths and polygons,
+choose at least three points and select Finish. Save commits the current design,
+including confirmed subtree deletions. A blank canvas is available if the configured
+basemap service is offline.
+
 ### Create the initial application administrator
 
 For a fresh database, apply all migrations, start the application and register

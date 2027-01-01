@@ -8,7 +8,7 @@ import { projectFov } from '../camera-fov/geometry.ts';
 
 function design(): ProjectDesignSnapshot {
 	return {
-		revision: '0'.repeat(64),
+		shapes: [], revision: '0'.repeat(64),
 		folders: [{ id: 'new:entrance', name: 'Entrance', parentId: null }],
 		cameras: [{
 			id: 'new:camera-1', type: 'camera', name: 'Camera 1', folderId: 'new:entrance',
@@ -30,7 +30,7 @@ test('rejects cameras with missing catalog models, invalid aiming or coordinates
 	for (const change of [{ cameraModelId: '' }, { focalLength: 0 }, { tiltDown: 0 }, { position: [181, 0] }]) {
 		assert.notEqual(validateProjectDesign({ ...snapshot, cameras: [{ ...camera, ...change }] }), null);
 	}
-	assert.equal(validateProjectDesign({ ...snapshot, cameras: [{ ...camera, aimMode: 'tilt', tiltDown: 20, targetHeight: null }] }), null);
+	assert.equal(validateProjectDesign({ ...snapshot, cameras: [{ ...camera, aimMode: 'tilt', tiltDown: 20, targetHeight: null }] }), 'Invalid project design.');
 });
 
 test('rejects missing folders, duplicate IDs and circular folders', () => {

@@ -12,7 +12,7 @@
 		onInitializationError,
 		children
 	}: {
-		style: string | undefined;
+		style: string | import('maplibre-gl').StyleSpecification | undefined;
 		center: [longitude: number, latitude: number];
 		zoom: number;
 		class?: string;

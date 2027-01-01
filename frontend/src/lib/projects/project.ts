@@ -8,7 +8,7 @@ export const PROJECT_MAP_ZOOM = 16;
 export type ProjectCenter = { longitude: number; latitude: number };
 export type ProjectSummary = { id: string; name: string; description: string };
 export type DashboardProject = ProjectSummary & { createdAt: string };
-export type Project = ProjectSummary & ProjectCenter & { mapStyle: ProjectMapStyle };
+export type Project = ProjectSummary & ProjectCenter & { mapStyle: ProjectMapStyle; zoom: number; thresholds: [number,number,number,number] };
 
 export function parseProjectCenter(longitude: string, latitude: string): ProjectCenter | null {
 	if (!longitude.trim() || !latitude.trim()) return null;
@@ -32,10 +32,18 @@ export function readProjectForm(data: FormData) {
 		description: read('description'),
 		longitude: read('longitude'),
 		latitude: read('latitude'),
-		mapStyle: read('mapStyle')
+		mapStyle: read('mapStyle'),
+		zoom: data.has('zoom') ? read('zoom') : '16',
+		thresholds: ['Identify','Recognize','Observe','Detect'].map((key,i) => data.has(key) ? read(key) : ['250','125','62.5','25'][i])
 	};
 	const errors: Partial<Record<keyof typeof values, string>> = {};
 
+	const zoom = Number(values.zoom);
+	const thresholds = values.thresholds.map(Number) as Project['thresholds'];
+	if (!values.zoom || !(zoom >= 0 && zoom <= 22)) errors.zoom = 'Use a zoom from 0 to 22.';
+	if (!thresholds.every((n,i) => n > 0 && n <= 9999999.999 && Math.round(n*1000)/1000 === n && (!i || n < thresholds[i-1]))) {
+		errors.thresholds = 'Use positive, increasing thresholds with at most three decimal places.';
+	}
 	if (!values.name || values.name.length > MAX_PROJECT_NAME) {
 		errors.name = 'Enter a project name of 1 to 100 characters.';
 	}
@@ -57,7 +65,7 @@ export function readProjectForm(data: FormData) {
 		}
 	}
 
-	return { values, errors, center, mapStyle: mapStyle ?? DEFAULT_PROJECT_MAP_STYLE };
+	return { zoom, thresholds, values, errors, center, mapStyle: mapStyle ?? DEFAULT_PROJECT_MAP_STYLE };
 }
 
 export type ProjectFormErrors = ReturnType<typeof readProjectForm>['errors'];
@@ -65,5 +73,5 @@ export type ProjectFormValues = ReturnType<typeof readProjectForm>['values'];
 
 export function projectFormValues(project: Omit<Project, 'id'>): ProjectFormValues {
 	const { name, description, longitude, latitude, mapStyle } = project;
-	return { name, description, longitude: String(longitude), latitude: String(latitude), mapStyle };
+	return { zoom: String(project.zoom), thresholds: project.thresholds.map(String), name, description, longitude: String(longitude), latitude: String(latitude), mapStyle };
 }

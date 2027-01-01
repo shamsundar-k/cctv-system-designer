@@ -5,9 +5,9 @@
 	import type { CameraCoverage } from './camera-coverage.ts';
 	import type { CameraDoriCoverage } from './camera-dori.ts';
 	import { cameraNumberLimits, cameraTiltDown, updateCameraNumber,
-		type CameraNumberField as NumberField, type DoriThresholds, type ProjectCamera, type ProjectCameraModel } from './project-design.ts';
+		type CameraNumberField as NumberField, type ProjectCamera, type ProjectCameraModel } from './project-design.ts';
 
-	let { camera, model, coverage, dori, coverageVisible, onCoverageVisibility, onUpdate, onChangeModel, onApplyDoriToAll }: {
+	let { camera, model, coverage, dori, coverageVisible, onCoverageVisibility, onUpdate, onChangeModel }: {
 		camera: ProjectCamera;
 		model: ProjectCameraModel | undefined;
 		coverage: CameraCoverage | undefined;
@@ -16,7 +16,7 @@
 		onCoverageVisibility: (visible: boolean) => void;
 		onUpdate: (camera: ProjectCamera) => void;
 		onChangeModel: () => void;
-		onApplyDoriToAll: (thresholds: DoriThresholds) => void;
+
 	} = $props();
 
 	const angles = $derived(model ? anglesAtFocalLength(model, camera.focalLength) : null);
@@ -118,5 +118,5 @@
 			<p class="text-xs text-ui-text-secondary">Estimated footprint on level ground, without obstructions.</p>
 		{/if}
 	</section>
-	<CameraDoriPanel {camera} {dori} {onUpdate} {onApplyDoriToAll} />
+	<CameraDoriPanel {camera} {dori} />
 </div>

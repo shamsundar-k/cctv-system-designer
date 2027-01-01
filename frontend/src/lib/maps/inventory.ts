@@ -2,6 +2,11 @@ export type InventoryView = 'types' | 'folders';
 
 export const elementTypes = [
 	{ type: 'camera', label: 'Cameras' },
+	{ type: 'marker', label: 'Markers' },
+	{ type: 'path', label: 'Paths' },
+	{ type: 'polygon', label: 'Polygons' },
+	{ type: 'rectangle', label: 'Rectangles' },
+	{ type: 'circle', label: 'Circles' },
 	{ type: 'line', label: 'Lines' },
 	{ type: 'zone', label: 'Polygons' },
 	{ type: 'measurement', label: 'Measurements' }
@@ -9,7 +14,7 @@ export const elementTypes = [
 
 export type InventoryElementType = (typeof elementTypes)[number]['type'];
 export type InventoryElement = { id: string; name: string; type: InventoryElementType; folderId?: string | null };
-export type InventoryFolder = { id: string; name: string; parentId?: string | null };
+export type InventoryFolder = { style?: {color?:string} | null; id: string; name: string; parentId?: string | null };
 
 export function folderOptions(folders: InventoryFolder[], parentId?: string, parentPath = ''): { id: string; path: string }[] {
 	return folders.filter(folder => (folder.parentId ?? undefined) === parentId).flatMap(folder => {

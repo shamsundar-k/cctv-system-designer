@@ -82,6 +82,21 @@
 		{#if errors?.description}<span id="project-description-error" class="text-ui-error">{errors.description}</span>{/if}
 	</label>
 
+	<label class="grid gap-1 text-sm">Opening zoom
+		<input type="number" class={inputClass} name="zoom" required min="0" max="22" step="any" value={values?.zoom ?? 16} />
+	</label>
+	{#if errors?.zoom}<p class="text-ui-error">{errors.zoom}</p>{/if}
+	{#if editing}
+		<fieldset class="grid grid-cols-2 gap-3">
+			<legend class="mb-2 font-semibold">DORI thresholds (pixels per metre)</legend>
+			{#each ['Detect','Observe','Recognize','Identify'] as level,i}
+				<label class="grid gap-1 text-sm">{level}
+					<input type="number" class={inputClass} name={level} required min="0.001" max="9999999.999" step="0.001" value={values?.thresholds[3-i]} />
+				</label>
+			{/each}
+		</fieldset>
+		{#if errors?.thresholds}<p class="text-ui-error">{errors.thresholds}</p>{/if}
+	{/if}
 	<ProjectMapStyleField bind:value={mapStyle} error={errors?.mapStyle} />
 
 	<fieldset class="grid min-w-0 gap-3">
