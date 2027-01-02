@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 410">
+  <defs>
+    <pattern id="blocks" width="172" height="136" patternUnits="userSpaceOnUse" x="-64" y="-51">
+      <rect width="172" height="136" fill="#fff"/>
+      <rect x="8" y="8" width="156" height="120" rx="4" fill="#f8f3ea" stroke="#d5cec1"/>
+      <path fill="#eae4da" d="M25 22h64v35H25zM104 22h43v67h-18V57h-25zM25 71h76v40H25z"/>
+    </pattern>
+    <g id="tree"><circle r="8" fill="#b6ce91"/><circle cx="-2" cy="-2" r="6" fill="#94ba79"/></g>
+    <g id="camera">
+      <path d="M0 0 130-58A142 142 0 0 1 130 58Z" fill="#ff962d" fill-opacity=".34" stroke="#f87912" stroke-width="1.6"/>
+      <g fill="#173f30" stroke="white" stroke-width="1.5">
+        <circle r="6"/><path d="M-5-16h18v12H-5zM13-13l7-4v14l-7-4Z"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="600" height="410" fill="url(#blocks)"/>
+  <rect x="116" y="93" width="156" height="120" rx="4" fill="#dceac0"/>
+  <path d="M116 181Q150 190 165 152T217 132Q253 143 253 93M190 127Q163 129 162 93" fill="none" stroke="white" stroke-width="5"/>
+  <use href="#tree" x="138" y="121"/><use href="#tree" x="206" y="170"/><use href="#tree" x="225" y="183"/><use href="#tree" x="152" y="197"/>
+  <path id="bank" d="M462-20C465 94 591 116 519 240S486 362 524 440" fill="none" stroke="#deebc1" stroke-width="62"/>
+  <path d="M462-20C465 94 591 116 519 240S486 362 524 440" fill="none" stroke="#abe0f9" stroke-width="38"/>
+  <use href="#camera" transform="translate(107 299) rotate(-8)"/>
+  <use href="#camera" transform="translate(366 85) rotate(83)"/>
+</svg>

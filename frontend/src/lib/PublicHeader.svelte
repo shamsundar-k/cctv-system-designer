@@ -4,7 +4,7 @@
 	import { homeForRole } from '#lib/auth/home.ts';
 	import { page } from '$app/state';
 
-	let { user }: { user: App.User | null } = $props();
+	let { user, landing = false }: { user: App.User | null; landing?: boolean } = $props();
 
 	type Theme = 'green-light' | 'gold-light';
 	let theme = $state<Theme>('green-light');
@@ -20,12 +20,14 @@
 	}
 </script>
 
-<header class="flex flex-wrap items-center gap-x-7 gap-y-3 bg-ui-bg-inverse px-[3vw] py-3 text-ui-text-inverse">
+<header class:landing class="flex flex-wrap items-center gap-x-7 gap-y-3 bg-ui-bg-inverse px-[3vw] py-3 text-ui-text-inverse">
 	<a href="/" class="brand font-serif"><span class="brand-mark" aria-hidden="true"></span>CCTV Designer</a>
+	{#if !landing}
 	<nav class="flex flex-wrap gap-5 font-semibold" aria-label="Tools">
 		<a href="/camera-catalog" aria-current={page.url.pathname.startsWith('/camera-catalog') ? 'true' : undefined}>Camera Catalog</a>
 		<a href="/tools/3d-fov">3D FOV Simulator</a>
 	</nav>
+	{/if}
 	<div class="ml-auto flex flex-wrap items-center gap-4">
 		{#if user}
 			<a href={homeForRole(user.role)}>{user.role === 'admin' ? 'Management portal' : 'My projects'}</a>
@@ -46,6 +48,9 @@
 </header>
 
 <style>
+	.landing { background: var(--color-bg-page); color: var(--color-primary); border-bottom: 1px solid var(--color-border-subtle); }
+	.landing .brand-mark { --color-bg-page: var(--color-bg-surface); }
+	.landing a[href="/login"] { border: none; padding-inline: 0; }
 	.brand-mark { --color-primary: var(--color-accent); --color-bg-page: var(--color-bg-inverse); }
 	a:hover, a[aria-current] { text-decoration: underline; text-underline-offset: 5px; }
 	header :global(:focus-visible) { outline: 3px solid var(--color-accent); outline-offset: 3px; }
