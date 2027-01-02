@@ -17,8 +17,16 @@ are preserved when the script is rerun.
 Copy `frontend/.env.example` to `frontend/.env` and set `PGPASSWORD` to the
 password chosen for `cctv_app`.
 
-Restore your existing database backup into `cctv_designer`, or apply the SQL
-files in `migrations/` in numerical order for a fresh database. If restoring
+For a fresh database, apply the consolidated schema once:
+
+```powershell
+& 'C:\Program Files\PostgreSQL\17\bin\psql.exe' -h localhost -p 5432 -U cctv_app -d cctv_designer -v ON_ERROR_STOP=1 -f migrations/baseline.sql
+```
+
+The baseline includes the final schema from migrations 001–016. The numbered
+migrations are retained for upgrades of existing databases.
+
+Alternatively, restore your existing database backup into `cctv_designer`. If restoring
 from a backup, also copy the existing camera model photos directory to
 `frontend/.camera-model-photos` (or the path set by `CAMERA_MODEL_PHOTO_DIR`).
 
@@ -39,7 +47,7 @@ basemap service is offline.
 
 ### Create the initial application administrator
 
-For a fresh database, apply all migrations, start the application and register
+For a fresh database, apply the consolidated schema, start the application and register
 an account using your preferred email address and password. Then run:
 
 ```powershell

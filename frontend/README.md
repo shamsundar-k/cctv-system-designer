@@ -57,6 +57,6 @@ You can preview the production build with `npm run preview`.
 
 ## Camera model photos
 
-Apply `migrations/013_add_camera_model_photo.sql` to enable photo uploads. The catalog and editor use a bundled generic CCTV image when the photo column, reference or file is missing. The server stores uploaded JPEG, PNG, and WebP files in `CAMERA_MODEL_PHOTO_DIR`, which defaults to `.camera-model-photos` relative to the server's working directory. Use a writable, persistent location outside public directories. Share the directory across app instances and back it up alongside PostgreSQL.
+The consolidated `migrations/baseline.sql` includes support for camera model photos. Existing databases created before migration 013 need `migrations/013_add_camera_model_photo.sql` as part of their upgrade. The catalog and editor use a bundled generic CCTV image when the photo column, reference or file is missing. The server stores uploaded JPEG, PNG, and WebP files in `CAMERA_MODEL_PHOTO_DIR`, which defaults to `.camera-model-photos` relative to the server's working directory. Use a writable, persistent location outside public directories. Share the directory across app instances and back it up alongside PostgreSQL.
 
 The image limit is 2 MiB. Set any platform, adapter, or reverse-proxy request limit to at least 3 MiB to allow for multipart form data. Serve the uploads through the app's authenticated photo route.
