@@ -51,7 +51,19 @@
 	.landing { background: var(--color-bg-page); color: var(--color-primary); border-bottom: 1px solid var(--color-border-subtle); }
 	.landing .brand-mark { --color-bg-page: var(--color-bg-surface); }
 	.landing a[href="/login"] { border: none; padding-inline: 0; }
+	.landing a[href="/login"], .landing a[href="/register"] {
+		transition: color 180ms ease, background-color 180ms ease, transform 180ms ease;
+	}
+	.landing a[href="/login"]:hover { color: var(--color-text-link); }
+	.landing a[href="/register"]:hover {
+		background: color-mix(in srgb, var(--color-accent) 85%, var(--color-bg-page));
+		transform: translateY(-2px);
+	}
+	.landing a[href="/register"]:active { transform: translateY(0) scale(.98); }
 	.brand-mark { --color-primary: var(--color-accent); --color-bg-page: var(--color-bg-inverse); }
 	a:hover, a[aria-current] { text-decoration: underline; text-underline-offset: 5px; }
 	header :global(:focus-visible) { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+	@media (prefers-reduced-motion: reduce) {
+		.landing a[href="/register"]:hover, .landing a[href="/register"]:active { transform: none; }
+	}
 </style>
